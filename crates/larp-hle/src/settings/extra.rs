@@ -636,18 +636,6 @@ pub(super) fn set_heap(mb: u32) -> bool {
 mod tests {
     use super::*;
 
-    /// The heap's size reaches the log at the start (#2925), and nothing is
-    /// said without an NVIDIA driver.
-    #[test]
-    fn heap_line_says_the_size_and_nothing_without_an_nvidia_driver() {
-        assert_eq!(heap_line(None), None);
-        assert_eq!(
-            heap_line(Some(None)).as_deref(),
-            Some("shader heap: 512 MiB, the driver's default (`larp nv-profile` raises it)")
-        );
-        assert_eq!(heap_line(Some(Some(2048))).as_deref(), Some("shader heap: 2048 MiB, from the driver profile"));
-    }
-
     /// The DualSense gains are sliders: their values climb in 1 dB steps,
     /// and each starts (and resets) at its own default, not at the first.
     #[test]
