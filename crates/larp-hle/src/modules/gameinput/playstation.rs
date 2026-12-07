@@ -2016,7 +2016,7 @@ mod host {
             } else {
                 parse(kind, report, bluetooth).map(|mut state| {
                     if kind == Sony::DualSense {
-                        full_press_under_resistance(&mut state, &sent_triggers);
+                        full_press_under_resistance(&mut state, &held.triggers);
                     }
                     if touchpad_mode != super::super::touchpad::TouchpadMode::Off {
                         let packets =
