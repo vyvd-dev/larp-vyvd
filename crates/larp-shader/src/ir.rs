@@ -1351,7 +1351,7 @@ pub(crate) fn without_scalar_load_skips(p: &Program) -> Option<Program> {
     strip(
         p,
         selected.filter_map(|(branch, join, body)| {
-            (!join_reads_scalar_load(p, join, body, &live)).then_some(branch)
+            (!join_reads_scalar_load(p, join, body, &live)).then_some((branch, body))
         }).collect(),
     )
 }
