@@ -1453,6 +1453,7 @@ fn live_values(p: &Program) -> std::collections::HashSet<Value> {
         }
     }
     live
+}
 
 /// Whether block `b` ends in an `s_cbranch_execz`, which a stripped form that leaves it out
 /// keeps as the mark of where a wave would have left ([`left`]).
