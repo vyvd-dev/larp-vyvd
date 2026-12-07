@@ -171,6 +171,11 @@ pub(super) fn env_flag(name: &str) -> bool {
 /// threads when pads connect or disconnect after launch).
 static CONNECTED_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether a PlayStation pad is open now ([`CONNECTED_NOW`]).
+pub(super) fn connected_now() -> bool {
+    CONNECTED_NOW.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// Set when the process is exiting so every open pad sends a trigger release
 /// (`0x05`) and motor stop `(0, 0)` before termination.
 static RELEASING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1231,7 +1236,9 @@ pub(super) fn release_report(
 }
 
 #[cfg(windows)]
-pub(super) use host::{hid_paths, pads_into, rumble, stop_rumble};
+pub(super) use host::{hid_paths, pads_into, rumble, stop_rumble, watch};
+#[cfg(test)]
+pub(super) use host::watching;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -1443,19 +1450,35 @@ mod host {
         fill_states_at(pads, Instant::now(), out);
     }
 
+    /// The thread looking for pads, started once.
+    static STARTED: LazyLock<()> = LazyLock::new(|| {
+        std::thread::spawn(|| {
+            while !RELEASING.load(Ordering::Acquire) {
+                scan();
+                std::thread::sleep(SCAN);
+            }
+        });
+    });
+
+    /// Starts looking for pads, whoever reads them. The open pads carry the
+    /// trigger effects, the light bar and the rumble, and tell the speaker's
+    /// player a pad came: with SDL reading the pads, [`pads_into`] is never
+    /// called, and without this no pad would be opened at all.
+    pub(in super::super) fn watch() {
+        LazyLock::force(&STARTED);
+    }
+
+    /// Whether [`watch`] (or [`pads_into`]) has started looking.
+    #[cfg(test)]
+    pub(in super::super) fn watching() -> bool {
+        LazyLock::get(&STARTED).is_some()
+    }
+
     /// Fills `out` with the open pads' latest states and connection ids, oldest
     /// connection first, without the pads that are silent or yet to report;
     /// the first call starts looking for them.
     pub(in super::super) fn pads_into(out: &mut Vec<(u64, PadState)>) {
-        static STARTED: LazyLock<()> = LazyLock::new(|| {
-            std::thread::spawn(|| {
-                while !RELEASING.load(Ordering::Acquire) {
-                    scan();
-                    std::thread::sleep(SCAN);
-                }
-            });
-        });
-        LazyLock::force(&STARTED);
+        watch();
         let pads = lock();
         fill_states(&pads, out)
     }
@@ -1515,6 +1538,16 @@ mod host {
     /// Removes pad `id` from [`PADS`], updates [`CONNECTED_NOW`], wakes any
     /// waiting [`stop_rumble`] call, and deactivates PS5-only hooks when no
     /// PlayStation pad remains connected.
+    /// A pad was opened: the effects, the notch and the rumble curve turn
+    /// on (`auto`), and the speaker's player looks for its audio. Whether a
+    /// pad was open already.
+    pub(super) fn on_pad_connected() -> bool {
+        let was_connected = CONNECTED_NOW.swap(true, Ordering::AcqRel);
+        sync_active_hooks();
+        super::super::haptics::on_playstation_connected();
+        was_connected
+    }
+
     pub(super) fn on_pad_disconnected(id: u64) {
         let any_open = {
             let mut pads = lock();
@@ -1822,9 +1855,7 @@ mod host {
                 continue;
             };
             tracing::info!(path = %lower, pad = name, bluetooth, "PlayStation pad connected");
-            let was_connected = CONNECTED_NOW.swap(true, Ordering::AcqRel);
-            sync_active_hooks();
-            super::super::haptics::on_playstation_connected();
+            let was_connected = on_pad_connected();
             if !was_connected && enabled() {
                 tracing::info!(
                     "PlayStation pad active: DualSense adaptive triggers, light bar, R2 notch, and PS5 rumble curve enabled"
@@ -2438,6 +2469,15 @@ mod tests {
         }
     }
 
+    /// The pads are looked for even when nothing reads them here (SDL reads
+    /// the input): the trigger effects and the speaker need them open.
+    #[cfg(windows)]
+    #[test]
+    fn pads_are_watched_without_being_read() {
+        super::watch();
+        assert!(super::watching());
+    }
+
     /// An effect the title keeps on one trigger leaves the other trigger
     /// to `SetRumble`'s level; a trigger with an effect of its own keeps it.
     #[test]
@@ -3035,6 +3075,48 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             Some(title_presets::LIGHTBAR_RED);
         assert_eq!(lightbar(), Some(title_presets::LIGHTBAR_RED));
+    }
+
+    /// A DualSense plugged in after start turns the effects on, and pulling
+    /// the last one out turns them off again, with no restart (`auto`).
+    #[cfg(windows)]
+    #[test]
+    fn the_effects_follow_a_pad_plugged_in_and_pulled_out() {
+        use std::sync::atomic::Ordering;
+
+        let _guard = STATE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                CONNECTED_NOW.store(false, Ordering::Release);
+                host::on_pad_disconnected(42);
+                sync_active_hooks();
+                clear_effects();
+                super::super::haptics::reset_for_test();
+            }
+        }
+        let _reset = Reset;
+        if trigger_setting() != TriggerSetting::Auto || mode() == Mode::Off {
+            return; // the environment asked for a fixed setting
+        }
+        CONNECTED_NOW.store(false, Ordering::Release);
+        assert!(!enabled(), "no pad: standby");
+
+        host::insert_test_pad(41, false);
+        host::on_pad_connected();
+        assert!(super::connected_now());
+        assert!(enabled(), "plugged in: the effects go to the pad");
+
+        host::on_pad_disconnected(41);
+        assert!(!super::connected_now());
+        assert!(!enabled(), "pulled out: standby again");
+        assert_eq!(triggers(), Triggers::default(), "nothing kept for the next pad");
+
+        host::insert_test_pad(42, false);
+        host::on_pad_connected();
+        assert!(enabled(), "plugged in again");
     }
 
     #[cfg(windows)]
