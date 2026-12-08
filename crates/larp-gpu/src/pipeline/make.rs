@@ -2046,11 +2046,23 @@ fn next(worker: usize) -> Arc<Pending> {
 /// Fewer on a PC with less memory ([`default_workers_for`]), and more
 /// while the title is held at its menu ([`hold_workers_for`]): the second
 /// count, of which those past the first leave when the hold ends.
-/// On AMD the default is capped at 8: the driver's compiler (amdxc64)
-/// crashes under parallel load (larp #208). An explicit
-/// `LARP_PRELOAD_THREADS` (or `LARP_PRELOAD_CPU`) value still wins:
+/// `LARP_PRELOAD_THREADS` (or `LARP_PRELOAD_CPU`) sets one count for all three:
+/// `low`, `medium`, `high`, `max` or a number. On AMD (Windows) the default is capped at 8:
+/// the driver's compiler (amdxc64) crashes under parallel load (larp #208).
+///
+/// How many workers stay alive once world loading has finished
+/// (`PHASES_DONE`). Keeping at most two `BELOW_NORMAL` compiler threads
+/// during active gameplay avoids an 8-12 thread driver compiler CPU and
+/// memory storm when newly encountered city pipelines compile in play (#3740).
+fn in_play_workers_for(steady: usize) -> usize {
+    steady.min(2)
+}
+
+/// How many workers make pipelines: `(steady, while_held, in_play)`.
+///
+/// `LARP_PRELOAD_THREADS` / `LARP_PRELOAD_CPU` can override all three with
 /// `low`, `medium`, `high`, `max` or a number.
-fn worker_count() -> (usize, usize) {
+fn worker_count() -> (usize, usize, usize) {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     let ram_gib = total_ram_gib();
     let default = if crate::host::is_uma_if_ready() {
@@ -2069,9 +2081,9 @@ fn worker_count() -> (usize, usize) {
         Some(n) => n.parse::<usize>().ok().map(|v| v.clamp(1, 32)),
         None => None,
     };
-    let (mut workers, mut while_held) = match asked {
-        Some(n) => (n, n),
-        None => (default, hold_workers_for(logical, ram_gib)),
+    let (mut workers, mut while_held, in_play) = match asked {
+        Some(n) => (n, n, n),
+        None => (default, hold_workers_for(logical, ram_gib), in_play_workers_for(default)),
     };
     if asked.is_none() && !crate::host::on_wine() && amd_host() {
         workers = workers.min(8);
@@ -2083,8 +2095,8 @@ fn worker_count() -> (usize, usize) {
             "host pipeline workers: AMD default capped at 8 (amdxc64 compiler crashes, larp #208; LARP_PRELOAD_THREADS wins)"
         );
     }
-    tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
-    (workers, while_held)
+    tracing::info!(workers, while_held, in_play, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
+    (workers, while_held, in_play)
 }
 
 /// Installed physical RAM in GiB (rounded down), or `None` if unavailable.
@@ -2138,8 +2150,21 @@ fn hold_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
 
 /// Whether worker `index` leaves: one of those only the hold has
 /// ([`hold_workers_for`]), once the hold is over.
+#[cfg_attr(not(test), allow(dead_code))]
 fn leaves(index: usize, steady: usize, holding: bool) -> bool {
     index >= steady && !holding
+}
+
+/// Whether worker `index` leaves given the current phase:
+/// - While `holding`: all `while_held` workers stay.
+/// - While `!holding && !phases_done`: workers `>= steady` leave.
+/// - Once `!holding && phases_done` (in play): workers `>= in_play` leave.
+fn leaves_for_phase(index: usize, steady: usize, in_play: usize, holding: bool, phases_done: bool) -> bool {
+    if holding {
+        return false;
+    }
+    let cap = if phases_done { in_play } else { steady };
+    index >= cap
 }
 
 /// The pipeline workers' stack size, if not the default (2 MiB).
@@ -2165,9 +2190,9 @@ fn workers() -> bool {
     *RUNNING.get_or_init(|| {
         let mut running = false;
         guard_start();
-        let (steady, while_held) = worker_count();
+        let (steady, while_held, in_play) = worker_count();
         for i in 0..while_held {
-            running |= spawn_worker_slot(Some((i, steady)));
+            running |= spawn_worker_slot(Some((i, steady, in_play)));
         }
         running
     })
@@ -2431,7 +2456,7 @@ fn spawn_worker() -> bool {
     spawn_worker_slot(None)
 }
 
-fn spawn_worker_slot(hold_role: Option<(usize, usize)>) -> bool {
+fn spawn_worker_slot(hold_role: Option<(usize, usize, usize)>) -> bool {
     let slot = NEXT_SLOT.fetch_add(1, Ordering::Relaxed);
     let mut builder = std::thread::Builder::new().name(format!("larp-pipelines-{slot}"));
     if let Some(stack) = worker_stack() {
@@ -2450,8 +2475,8 @@ fn spawn_worker_slot(hold_role: Option<(usize, usize)>) -> bool {
         };
         let mut raised: Option<bool> = None;
         loop {
-            if let Some((i, steady)) = hold_role
-                && leaves(i, steady, holding_input())
+            if let Some((i, steady, in_play)) = hold_role
+                && leaves_for_phase(i, steady, in_play, holding_input(), PHASES_DONE.load(Ordering::Relaxed))
             {
                 WORKERS.fetch_sub(1, Ordering::Relaxed);
                 return;
@@ -3359,6 +3384,25 @@ mod tests {
         assert!(!leaves(9, 9, true));
         assert!(leaves(9, 9, false));
         assert!(leaves(11, 9, false));
+    }
+
+    #[test]
+    fn in_play_worker_cap_retires_extra_workers_only_after_phases_done() {
+        assert_eq!(in_play_workers_for(1), 1);
+        assert_eq!(in_play_workers_for(2), 2);
+        assert_eq!(in_play_workers_for(9), 2);
+        // While holding: all workers stay.
+        assert!(!leaves_for_phase(11, 9, 2, true, false));
+        assert!(!leaves_for_phase(11, 9, 2, true, true));
+        // During world load (!holding && !phases_done): 0..9 stay, 9+ leave.
+        assert!(!leaves_for_phase(2, 9, 2, false, false));
+        assert!(!leaves_for_phase(8, 9, 2, false, false));
+        assert!(leaves_for_phase(9, 9, 2, false, false));
+        // In play (!holding && phases_done): only 0..2 stay, 2+ retire.
+        assert!(!leaves_for_phase(0, 9, 2, false, true));
+        assert!(!leaves_for_phase(1, 9, 2, false, true));
+        assert!(leaves_for_phase(2, 9, 2, false, true));
+        assert!(leaves_for_phase(8, 9, 2, false, true));
     }
 
     #[test]
