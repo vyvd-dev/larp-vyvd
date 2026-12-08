@@ -4983,6 +4983,8 @@ mod tests {
         // After draining, the flag resets and subsequent take() skips the lock.
         assert!(!QUEUE_HAS_WORK.load(Acquire));
         assert!(take().is_none());
+    }
+
     use super::{READ, with_runs};
 
     #[test]
