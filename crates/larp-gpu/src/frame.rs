@@ -89,33 +89,29 @@ static REQUESTED_US: AtomicU64 = AtomicU64::new(0);
 static SETTING_RATE: AtomicU32 = AtomicU32::new(NO_SETTING);
 const NO_SETTING: u32 = u32::MAX;
 
-/// The cap that drives the clock where it is faster than the title's 60 Hz
-/// ask: `LARP_FRAME_RATE` when set (`larp_core::pacing`; it fixes the
-/// setting), else the settings' `frame_rate`. `Some(ZERO)` is no cap at all
-/// (`uncap`, #3480); caps of 60 and under leave the title's own interval.
-fn faster_interval() -> Option<Duration> {
+/// The cap that paces the clock: `LARP_FRAME_RATE` when set
+/// (`larp_core::pacing`; it fixes the setting), else the settings' `frame_rate`
+/// as last applied. `Some(ZERO)` is no cap at all (`uncap`, #3480). `None`
+/// before the settings were first applied: the title's own interval.
+fn cap_interval() -> Option<Duration> {
     let rate = match larp_core::pacing::asked_rate() {
         Some(rate) => rate,
         None => match SETTING_RATE.load(Ordering::Relaxed) {
             NO_SETTING => return None,
             0 => larp_core::pacing::Rate::Uncut,
-            fps => larp_core::pacing::Rate::Fps(fps),
+            fps => larp_core::pacing::Rate::Fps(fps.min(1000)),
         },
     };
-    match rate {
-        larp_core::pacing::Rate::Uncut => Some(Duration::ZERO),
-        larp_core::pacing::Rate::Fps(fps) if (61..=1000).contains(&fps) => Some(Duration::from_secs(1) / fps),
-        larp_core::pacing::Rate::Fps(_) => None,
-    }
+    Some(rate.interval())
 }
 
-/// The clock's interval for a requested one. The title still requests a
-/// 60 Hz device clock with a higher setting (or none); requests for longer
-/// intervals, such as a 30 Hz sequence, are kept.
+/// The clock's interval for one the title asked for: the cap's, where there
+/// is one. After a change of the cap in a run the title goes on asking for
+/// the interval of the cap before (#3556: 30 picked in F10 ran at 40-42, a
+/// change to 60 stayed at 30), and for caps over 60 it asks for 60 Hz; so the
+/// cap paces, not the title's ask (#3563).
 fn selected_interval(interval: Duration) -> Duration {
-    faster_interval()
-        .filter(|_| interval <= SIXTIETH)
-        .map_or(interval, |faster| interval.min(faster))
+    cap_interval().unwrap_or(interval)
 }
 
 /// The clock runs at `interval` from now, after the last tick handed out.
@@ -125,9 +121,8 @@ fn start_clock(interval: Duration) {
 }
 
 /// The title's settings applied a frame-rate cap of `rate` frames a second
-/// (`frame_rate`, field 0x660). The title keeps asking for a 60 Hz device
-/// clock whatever its cap, so a cap of 120 or 240 takes effect here: the
-/// clock is set again from the interval the title asked for.
+/// (`frame_rate`, field 0x660; 0 = `uncap`). The clock is set again at once
+/// ([`selected_interval`]): the title's own ask lags a change by one.
 pub fn setting_rate(rate: u32) {
     if SETTING_RATE.swap(rate, Ordering::Relaxed) == rate {
         return;
@@ -312,6 +307,25 @@ pub(crate) extern "system" fn statistics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_cap_paces_in_place_of_the_titles_stale_ask() {
+        if std::env::var_os("LARP_FRAME_RATE").is_some() {
+            return;
+        }
+        let ask = Duration::from_micros(33_333);
+        SETTING_RATE.store(NO_SETTING, Ordering::Relaxed);
+        assert_eq!(selected_interval(ask), ask);
+        SETTING_RATE.store(60, Ordering::Relaxed);
+        assert_eq!(selected_interval(ask), Duration::from_nanos(16_666_666));
+        SETTING_RATE.store(40, Ordering::Relaxed);
+        assert_eq!(selected_interval(SIXTIETH), Duration::from_millis(25));
+        SETTING_RATE.store(120, Ordering::Relaxed);
+        assert_eq!(selected_interval(SIXTIETH), Duration::from_nanos(8_333_333));
+        SETTING_RATE.store(0, Ordering::Relaxed);
+        assert_eq!(selected_interval(ask), Duration::ZERO);
+        SETTING_RATE.store(NO_SETTING, Ordering::Relaxed);
+    }
 
     #[test]
     fn a_zero_interval_never_waits() {
