@@ -17897,6 +17897,13 @@ mod nvidia_driver_version_tests {
         );
     }
 
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::*;
+    use super::pix_test_support::mock_host_list;
+
     #[test]
     fn spare_pool_enforces_bound_bucket_matching_and_idle_trim() {
         let mut spare = Spare::<u32>::new();
