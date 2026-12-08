@@ -8,6 +8,12 @@
 //!
 //! shortcut: event offsets are ignored (every event is at the tick); tie
 //! the clock to presentation if a title paces by them.
+//!
+//! `LARP_FRAME_RATE` (`larp_core::pacing`, the one parser the settings and
+//! the display modes read too) puts our interval in place of the title's:
+//! `0`/`uncap`/`unlimited` is a zero interval, so every wait ends at once and
+//! the run is limited by the frame's work, not by a 60 Hz tick; a number is
+//! that rate. Unset, the title's own interval paces as before.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::sync::Mutex;
@@ -78,26 +84,38 @@ pub(crate) extern "system" fn set_interval(
 /// The interval the title last asked for, in microseconds (0: none yet).
 static REQUESTED_US: AtomicU64 = AtomicU64::new(0);
 /// The frame-rate cap of the title's settings as last applied (the F10
-/// menu's or `settings.ini`'s `frame_rate`), 0 before any.
-static SETTING_RATE: AtomicU32 = AtomicU32::new(0);
+/// menu's or `settings.ini`'s `frame_rate`): `0` is the title's own "no limit"
+/// (`uncap`), [`NO_SETTING`] before any.
+static SETTING_RATE: AtomicU32 = AtomicU32::new(NO_SETTING);
+const NO_SETTING: u32 = u32::MAX;
 
-/// A cap above 60 frames a second, if one is asked for: `LARP_FRAME_RATE`
-/// when set (it fixes the setting), else the settings' `frame_rate`.
-fn rate_above_sixty() -> Option<u32> {
-    std::env::var("LARP_FRAME_RATE")
-        .ok()
-        .and_then(|rate| rate.trim().parse::<u32>().ok())
-        .or_else(|| Some(SETTING_RATE.load(Ordering::Relaxed)))
-        .filter(|rate| (61..=1000).contains(rate))
+/// The cap that drives the clock where it is faster than the title's 60 Hz
+/// ask: `LARP_FRAME_RATE` when set (`larp_core::pacing`; it fixes the
+/// setting), else the settings' `frame_rate`. `Some(ZERO)` is no cap at all
+/// (`uncap`, #3480); caps of 60 and under leave the title's own interval.
+fn faster_interval() -> Option<Duration> {
+    let rate = match larp_core::pacing::asked_rate() {
+        Some(rate) => rate,
+        None => match SETTING_RATE.load(Ordering::Relaxed) {
+            NO_SETTING => return None,
+            0 => larp_core::pacing::Rate::Uncut,
+            fps => larp_core::pacing::Rate::Fps(fps),
+        },
+    };
+    match rate {
+        larp_core::pacing::Rate::Uncut => Some(Duration::ZERO),
+        larp_core::pacing::Rate::Fps(fps) if (61..=1000).contains(&fps) => Some(Duration::from_secs(1) / fps),
+        larp_core::pacing::Rate::Fps(_) => None,
+    }
 }
 
 /// The clock's interval for a requested one. The title still requests a
-/// 60 Hz device clock with a higher setting; requests for longer intervals,
-/// such as a 30 Hz sequence, are kept.
+/// 60 Hz device clock with a higher setting (or none); requests for longer
+/// intervals, such as a 30 Hz sequence, are kept.
 fn selected_interval(interval: Duration) -> Duration {
-    rate_above_sixty()
+    faster_interval()
         .filter(|_| interval <= SIXTIETH)
-        .map_or(interval, |rate| interval.min(Duration::from_secs(1) / rate))
+        .map_or(interval, |faster| interval.min(faster))
 }
 
 /// The clock runs at `interval` from now, after the last tick handed out.
@@ -165,6 +183,11 @@ fn next_tick(kind: u32) -> (u64, Duration, Duration) {
         interval: SIXTIETH,
         first: 0,
     });
+    if c.interval.is_zero() {
+        // No wait: every wait ends at once, on a tick of its own.
+        let tick = last(kind).load(Ordering::Relaxed) + 1;
+        return (tick, Duration::ZERO, Duration::ZERO);
+    }
     let elapsed = c.start.elapsed().as_nanos();
     let interval = c.interval;
     let interval_ns = interval.as_nanos().max(1);
@@ -284,4 +307,22 @@ pub(crate) extern "system" fn statistics(
         unsafe { count.write(0) };
     }
     S_OK
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_zero_interval_never_waits() {
+        *clock() = Some(Clock {
+            start: Instant::now(),
+            interval: Duration::ZERO,
+            first: 0,
+        });
+        let (tick, wait, _) = next_tick(0);
+        assert_eq!(wait, Duration::ZERO, "a zero interval slept");
+        assert!(tick >= 1);
+        *clock() = None;
+    }
 }
