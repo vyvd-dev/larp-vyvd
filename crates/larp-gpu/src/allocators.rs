@@ -22,7 +22,8 @@
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
@@ -38,6 +39,8 @@ struct Pooled {
     kind: usize,
     last_used_ms: AtomicU64,
     state: Mutex<State>,
+    /// When it was made ([`retire`]).
+    born: Instant,
 }
 
 // SAFETY: D3D12 allocators may be used from any thread; every use of this
@@ -109,7 +112,83 @@ const IDLE_MAX_MS: u64 = 30_000;
 /// Allocators reset, with no list recorded from them, by kind.
 static FREE: Mutex<[Vec<Arc<Pooled>>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 
-/// Resets an allocator no lease and no thread holds and keeps it for reuse.
+/// Allocators let go since the start ([`retire`]).
+static RETIRED: AtomicU64 = AtomicU64::new(0);
+
+/// An allocator older than this is let go at its reset instead of kept.
+const MAX_AGE: Duration = Duration::from_secs(120);
+
+/// Whether allocators are let go after [`MAX_AGE`]: under Wine
+/// by default, `LARP_ALLOCATOR_RETIRE=0` keeps them, `=1` lets them go on
+/// native Windows too.
+///
+/// An allocator's memory is reused, never given back, at its reset. Under
+/// vkd3d-proton it keeps up to 256 Vulkan command buffers
+/// (`d3d12_command_allocator_reset_command_pool`, no `RELEASE_RESOURCES`),
+/// and RADV keeps each command buffer's last command memory, the largest it
+/// grew to, in VRAM with resizable BAR (`radv_amdgpu_cs_bo_create`,
+/// `radv_amdgpu_cs_reset`). Taken by one thread after another, an allocator
+/// gathers as many command buffers as any thread recorded on it in a frame,
+/// each as long as the longest list it held: on an RX 9070 XT the card's use
+/// outside the layer's pools grew 0.7 -> 2.0 GB in 20 minutes with 28-40
+/// allocators alive. An allocator let go gives all of it back; the one made
+/// in its place starts small.
+fn retire() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let value = std::env::var_os("LARP_ALLOCATOR_RETIRE");
+        let on = retire_from(value.as_deref(), crate::host::on_wine);
+        tracing::info!(
+            on,
+            "command allocators: let go at their reset after {} s (LARP_ALLOCATOR_RETIRE; default on under \
+             Wine; idle ones also go after {} s via trim_idle)",
+            MAX_AGE.as_secs(),
+            IDLE_MAX_MS / 1000
+        );
+        on
+    })
+}
+
+/// [`retire`] from the variable's value: an on or off switch word decides,
+/// anything else leaves it to `wine`.
+fn retire_from(value: Option<&std::ffi::OsStr>, wine: impl FnOnce() -> bool) -> bool {
+    const WORDS: [&str; 8] = ["0", "off", "false", "no", "1", "on", "true", "yes"];
+    match larp_core::switch::word_in("LARP_ALLOCATOR_RETIRE", value, &WORDS) {
+        Some("0" | "off" | "false" | "no") => false,
+        Some(_) => true,
+        None => wine(),
+    }
+}
+
+/// Lets allocators go on a thread of their own: vkd3d-proton frees the
+/// command pool and its command buffers there, and RADV their memory, a few
+/// milliseconds for a full one that the thread that recorded or landed the
+/// last list should not wait for.
+fn let_go(gone: Vec<Arc<Pooled>>) {
+    if gone.is_empty() {
+        return;
+    }
+    RETIRED.fetch_add(gone.len() as u64, Relaxed);
+    static TO: OnceLock<Mutex<Option<std::sync::mpsc::Sender<Vec<Arc<Pooled>>>>>> = OnceLock::new();
+    let to = TO.get_or_init(|| {
+        let (send, receive) = std::sync::mpsc::channel::<Vec<Arc<Pooled>>>();
+        let spawned = std::thread::Builder::new().name("larp-allocators-let-go".into()).spawn(move || {
+            for gone in receive {
+                drop(gone);
+            }
+        });
+        Mutex::new(spawned.ok().map(|_| send))
+    });
+    let sent = match &*to.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(send) => send.send(gone).map_err(|e| e.0),
+        None => Err(gone),
+    };
+    // No thread: they go here.
+    drop(sent);
+}
+
+/// Resets an allocator no lease and no thread holds and keeps it for reuse,
+/// or lets it go ([`retire`]).
 /// (Nothing else can reach it: no thread takes it, no list is on it.)
 fn free(pooled: Arc<Pooled>) {
     // SAFETY: every list recorded from it since its reset gave its lease
@@ -119,6 +198,10 @@ fn free(pooled: Arc<Pooled>) {
     }
     COUNTS[RESET].fetch_add(1, Relaxed);
     pooled.last_used_ms.store(crate::host::now_ms(), Relaxed);
+    if retire() && pooled.born.elapsed() >= MAX_AGE {
+        let_go(vec![pooled]);
+        return;
+    }
     let kind = pooled.kind;
     FREE.lock().unwrap_or_else(|e| e.into_inner())[kind].push(pooled);
 }
@@ -272,6 +355,7 @@ mod tests {
             kind,
             last_used_ms: AtomicU64::new(0),
             state: Mutex::default(),
+            born: std::time::Instant::now(),
         })
     }
 
@@ -439,6 +523,7 @@ fn take(kind: usize, taken: bool) -> windows::core::Result<Arc<Pooled>> {
                 kind,
                 last_used_ms: AtomicU64::new(crate::host::now_ms()),
                 state: Mutex::default(),
+                born: Instant::now(),
             })
         }
     };
@@ -514,12 +599,14 @@ pub(crate) fn log(frames: f64) {
     let untouched = "";
     tracing::debug!(
         "command allocators a frame: {:.1} recorded into, {:.1} lists opened on them ({:.1} an allocator), {:.1} reset; \
-         {} alive, {free} of them reset and free; host lists not sent as they held nothing {:.1}{untouched}",
+         {} alive, {free} of them reset and free, {} let go since the start; host lists not sent as they held \
+         nothing {:.1}{untouched}",
         used as f64 / frames,
         lists as f64 / frames,
         lists as f64 / used.max(1) as f64,
         reset as f64 / frames,
         COUNTS[ALIVE].load(Relaxed),
+        RETIRED.load(Relaxed),
         skipped as f64 / frames,
     );
 }
