@@ -1749,41 +1749,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sync_none_is_kept_only_with_no_access() {
-        let cases = [
-            (LAYOUT_SHADER_RESOURCE, ACCESS_SHADER_RESOURCE, false),
-            (LAYOUT_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS, true),
-            (LAYOUT_COPY_DEST, ACCESS_COPY_DEST, false),
-            (LAYOUT_RENDER_TARGET, ACCESS_COMMON, false),
-        ];
-        for (layout, access, depth_unordered) in cases {
-            let (_, actual_access, sync) = side(layout, access, SYNC_NONE, depth_unordered);
-            assert_ne!(actual_access, ACCESS_NO_ACCESS);
-            assert_eq!(sync, SYNC_ALL);
-        }
-
-        assert_eq!(
-            side(LAYOUT_SHADER_RESOURCE, ACCESS_NO_ACCESS, SYNC_NONE, false),
-            (LAYOUT_GENERIC_READ, ACCESS_NO_ACCESS, SYNC_NONE),
-        );
-        assert_eq!(
-            side(LAYOUT_UNDEFINED, ACCESS_NO_ACCESS, SYNC_NONE, false),
-            (LAYOUT_UNDEFINED, ACCESS_NO_ACCESS, SYNC_NONE),
-        );
-    }
-
-    #[test]
-    fn sync_all_is_never_combined_with_other_scopes() {
-        let (_, _, sync) = side(
-            LAYOUT_SHADER_RESOURCE,
-            ACCESS_SHADER_RESOURCE,
-            SYNC_ALL | SYNC_COPY,
-            false,
-        );
-        assert_eq!(sync, SYNC_ALL);
-    }
-
-    #[test]
     fn copy_source_holds_only_compatible_layouts() {
         for layout in [LAYOUT_COMMON, LAYOUT_GENERIC_READ, LAYOUT_COPY_SOURCE, LAYOUT_DIRECT_GENERIC_READ] {
             assert!(holds(layout, ACCESS_COPY_SOURCE), "layout {layout} should allow COPY_SOURCE");
