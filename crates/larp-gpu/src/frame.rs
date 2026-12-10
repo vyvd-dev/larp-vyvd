@@ -105,6 +105,24 @@ fn cap_interval() -> Option<Duration> {
     Some(rate.interval())
 }
 
+/// The title's frame-rate cap now, in frames a second (0: uncapped or not
+/// yet known). `LARP_FRAME_RATE` fixes it when set, else the settings'
+/// `frame_rate` as last applied. This is the **maximum** the title aims for,
+/// not the rate a frame happened to take.
+pub fn target_fps() -> u32 {
+    target_fps_from(larp_core::pacing::asked_rate(), SETTING_RATE.load(Ordering::Relaxed))
+}
+
+/// [`target_fps`] from the raw pieces, so it can be tested without touching
+/// the process environment.
+fn target_fps_from(asked: Option<larp_core::pacing::Rate>, setting: u32) -> u32 {
+    match asked {
+        Some(rate) => rate.title(),
+        None if setting == NO_SETTING => 0,
+        None => setting.min(1000),
+    }
+}
+
 /// The clock's interval for one the title asked for: the cap's, where there
 /// is one. After a change of the cap in a run the title goes on asking for
 /// the interval of the cap before (#3556: 30 picked in F10 ran at 40-42, a
@@ -338,5 +356,20 @@ mod tests {
         assert_eq!(wait, Duration::ZERO, "a zero interval slept");
         assert!(tick >= 1);
         *clock() = None;
+    }
+
+    #[test]
+    fn target_fps_uses_the_request_then_the_setting_and_clamps() {
+        use larp_core::pacing::Rate;
+        assert_eq!(target_fps_from(Some(Rate::Fps(30)), 60), 30);
+        assert_eq!(target_fps_from(Some(Rate::Fps(144)), 60), 144);
+        // `uncap` / 0 is uncapped: the SDK's maxFPS 0 disables its limiter.
+        assert_eq!(target_fps_from(Some(Rate::Uncut), 60), 0);
+        // Without a request the settings' `frame_rate` is used, including 0.
+        assert_eq!(target_fps_from(None, 30), 30);
+        assert_eq!(target_fps_from(None, 0), 0);
+        assert_eq!(target_fps_from(None, 5000), 1000);
+        // Settings not applied yet: no cap known.
+        assert_eq!(target_fps_from(None, NO_SETTING), 0);
     }
 }
