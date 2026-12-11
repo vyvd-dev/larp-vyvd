@@ -3082,7 +3082,7 @@ fn pacer() {
                     }
                 }
             } else if let (Some(fe), Some(we)) = (fence_event, wake_event) {
-                let remaining = most - took;
+                let remaining = most.saturating_sub(took);
                 let fence = p.fence.clone();
                 if let Some(wait_ms) = pacer_wait_ms(remaining) {
                     // SAFETY: live fence and event handles; reset any stale signal and drop lock before blocking.
@@ -3122,7 +3122,7 @@ fn pacer() {
                 continue;
             } else {
                 presenting = WAITING
-                    .wait_timeout(presenting, (most - took).min(Duration::from_micros(500)))
+                    .wait_timeout(presenting, most.saturating_sub(took).min(Duration::from_micros(500)))
                     .unwrap_or_else(|e| e.into_inner())
                     .0;
                 continue;
