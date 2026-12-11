@@ -16,7 +16,7 @@ grep -q "gta6 patch" "$HOME/Games/larp/plus14-build/Larp/linux/run.sh" || { echo
 # put back the 2026-12-07 hand patch (an empty LARP_UPSCALER_SCALE leaves the mode to F10) before the frame-rate patch.
 L="$HOME/Games/larp/plus14-build/Larp/linux"
 cp "$HOME/Games/larp/src-plus6/linux/run.sh" "$HOME/Games/larp/src-plus6/linux/common.sh" "$L/"
-sed -i 's|^      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE:-balanced}"$|      # patched 2026-12-07 for the player: ":-" became "-", so an empty LARP_UPSCALER_SCALE leaves the mode to F10\n      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE-balanced}"|' "$L/run.sh"
+sed -i 's|^      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE:-balanced}"$|      # patched 2026-12-07: ":-" became "-", so an empty LARP_UPSCALER_SCALE leaves the mode to F10\n      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE-balanced}"|' "$L/run.sh"
 grep -q 'LARP_UPSCALER_SCALE-balanced' "$L/run.sh" || { echo "run.sh upscaler patch did not apply"; exit 1; }
 sed -i 's|^      export LARP_UPSCALER="${LARP_UPSCALER:-fsr}"$|      export LARP_UPSCALER="${LARP_UPSCALER-fsr}"   # gta6 patch 2026-12-10: empty LARP_UPSCALER leaves the upscaler to F10|' "$L/run.sh"
 grep -q 'LARP_UPSCALER-fsr' "$L/run.sh" || { echo "run.sh upscaler-choice patch did not apply"; exit 1; }

@@ -2,7 +2,7 @@
 """Summarise victory_gpu::host fps lines of a VIctory-family run log: python3 -I scripts/fps-summary.py LOG"""
 import re, sys
 ansi = re.compile(r"\x1b\[[0-9;]*m")
-pat = re.compile(r"^(\S+)Z\s+INFO victory_gpu::host: ([0-9.]+) fps, ([0-9.]+) ms/frame.*?(\d+) draws/frame")
+pat = re.compile(r"^(\S+)Z\s+INFO (?:victory|larp)_gpu::host: ([0-9.]+) fps, ([0-9.]+) ms/frame.*?(\d+) draws/frame")
 rows = []
 for line in open(sys.argv[1], errors="replace"):
     m = pat.search(ansi.sub("", line))

@@ -10,11 +10,14 @@ case "$1" in /*) SRC="$1";; *) SRC="$P/$1";; esac; shift
 C="$P/build-cache"
 mkdir -p "$C/cargo"
 [ -d "$C/xwin" ] || cp -a --reflink=auto "$HOME/.cache/cargo-xwin" "$C/xwin"
+# SRC_MOUNT=/tmp/larp-src: the source is seen there inside the sandbox, so paths baked into the exe (env!
+# CARGO_MANIFEST_DIR in larp-core) carry no home folder (public releases, 2026-12-12). Default: its real path.
+IN="${SRC_MOUNT:-$SRC}"
 net=(--unshare-net); [ "${NET:-0}" = 1 ] && net=()
 exec bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /home --tmpfs /run \
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind "$HOME/.rustup" "$HOME/.rustup" --ro-bind "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
-  --bind "$SRC" "$SRC" --bind "$C" "$C" --chdir "$SRC" \
+  --bind "$SRC" "$IN" --bind "$C" "$C" --chdir "$IN" \
   "${net[@]}" --unshare-pid --die-with-parent \
   --setenv HOME "$C" --setenv CARGO_HOME "$C/cargo" --setenv RUSTUP_HOME "$HOME/.rustup" \
   --setenv XWIN_CACHE_DIR "$C/xwin" --setenv XWIN_ACCEPT_LICENSE 1 \

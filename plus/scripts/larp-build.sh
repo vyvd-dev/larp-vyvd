@@ -19,9 +19,11 @@ mkdir -p "$OUT"
 [ "${PULL:-1}" = 1 ] && { git -C "$S" pull --ff-only -q || exit 1; }
 echo "commit: $(git -C "$S" log -1 --format='%h %cI %s')"
 NET=1 "$B" "$S" cargo fetch --locked || exit 1
-FASTENV=()
+# Paths baked into the exe (panic messages) are remapped, so it carries no home folder or user name (2026-12-12).
+REMAP="--remap-path-prefix=$HOME=/build"   # one prefix without spaces (RUSTFLAGS splits on spaces; the project path has some)
+FASTENV=(CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="$REMAP")
 [ "${FAST:-0}" = 1 ] && FASTENV=(CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
-  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-cpu=x86-64-v3")
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-cpu=x86-64-v3 $REMAP")
 "$B" "$S" env DXC="$D/bin/dxc" LD_LIBRARY_PATH="$D/lib" "${FASTENV[@]}" \
     cargo xwin build --release --locked --offline -p larp --target x86_64-pc-windows-msvc \
     2>&1 | tee "$OUT/build.log" | tail -3 || exit 1
@@ -32,6 +34,6 @@ SR="$(find "$S/target" -maxdepth 4 -type d -name shader-replace | head -1)"
 rm -rf "$OUT/Larp.new"; cp -a --reflink=auto "$REL" "$OUT/Larp.new"
 cp "$W/larp.exe" "$OUT/Larp.new/bin/larp.exe"
 rm -rf "$OUT/Larp.new/bin/shader-replace"; cp -a "$SR" "$OUT/Larp.new/bin/shader-replace"
-{ git -C "$S" log -1 --format="larp ${LABEL:-main} %H (%cI)"; echo "built $(date -Iseconds)"; } > "$OUT/Larp.new/BUILD.txt"
+{ git -C "$S" log -1 --format="larp ${LABEL:-main} %H (%cI)"; echo "built $(date -u -Iseconds)"; } > "$OUT/Larp.new/BUILD.txt"
 rm -rf "$OUT/Larp"; mv "$OUT/Larp.new" "$OUT/Larp"
 echo "package: $OUT/Larp ($(cat "$OUT/Larp/BUILD.txt"))"

@@ -20,11 +20,22 @@ if [ -z "$pick" ]; then
   echo "  GTA 6 translation"
   echo
   for i in "${!names[@]}"; do printf "  %d) %s\n" $((i + 1)) "${names[$i]}"; done
+  echo "  t) test: entry 1 at PortWatch Lab settings (4K in gamescope, FSR Quality, no frame generation)"
   echo "  q) quit"
   echo
   read -rp "  Pick a number: " pick
 fi
 [[ $pick == q || -z $pick ]] && exit 0
+# t: PortWatch Lab test setup (added 2026-12-11). Entry 1 inside gamescope at a 3840x2160 output shrunk to the
+# 1440p screen; the LARP_ variables win over settings.ini, so the normal settings are untouched. X11 inside
+# gamescope (no WAYLAND_DISPLAY, PROTON_ENABLE_WAYLAND=0), else the game goes straight to the desktop.
+# 4K screenshot while it runs: gamescopectl screenshot ~/Pictures/Screenshots/portwatch-4k.png
+if [[ $pick == t ]]; then
+  pgrep -x larp.exe >/dev/null && { echo "A GTA 6 layer is already running. Close it first."; exit 1; }
+  echo "Starting: PortWatch test (plus14, 4K output, FSR Quality, frame generation off, RT on)"
+  exec gamescope -w 3840 -h 2160 -W 2560 -H 1440 -r 120 -f -- env -u WAYLAND_DISPLAY PROTON_ENABLE_WAYLAND=0 \
+    LARP_RESOLUTION=3840x2160 LARP_UPSCALER=fsr LARP_UPSCALER_SCALE=quality LARP_FRAME_GENERATION=off "$0" 1
+fi
 if ! [[ $pick =~ ^[0-9]+$ ]] || (( pick < 1 || pick > ${#names[@]} )); then
   echo "No entry $pick. Pick 1-${#names[@]}."; exit 1
 else label="${names[$((pick - 1))]}"
