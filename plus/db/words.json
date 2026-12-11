@@ -1,0 +1,17 @@
+{
+  "want": {
+    "performance": ["performance", "perf", "fps", "frame rate", "frame time", "frametime", "frame pacing", "pacing", "stutter", "hitch", "1% low", "latency", "CPU-bound", "GPU-bound", "overhead", "faster", "speed-up", "speedup", "optimise", "optimize", "loading", "load time", "streaming"],
+    "AMD": ["AMD", "Radeon", "RDNA", "RDNA4", "RX 9070", "9070 XT", "gfx12", "RADV", "Mesa", "ACO", "FSR", "FidelityFX"],
+    "Linux": ["Linux", "Proton", "GE-Proton", "Wine", "vkd3d", "DXVK", "Vulkan", "run.sh"],
+    "shaders": ["shader", "DXIL", "translator", "recompiler", "pipeline", "PSO", "shader cache", "compile", "wave", "wave64", "lanes", "precision", "rounding"],
+    "graphical glitches": ["glitch", "artifact", "flicker", "shimmer", "squares", "black textures", "corruption", "banding", "ghosting", "pop-in", "LOD", "mip", "texture", "shadow", "SSR", "reflection", "TAA", "GI", "lighting", "water", "sky"],
+    "memory and stability": ["VRAM", "card memory", "out of memory", "leak", "heap", "residency", "sparse", "tiled", "crash", "hang", "freeze", "device removed", "device lost", "race", "deadlock"],
+    "frame generation and settings": ["frame generation", "upscaler", "F10", "FOV"]
+  },
+  "avoid": {
+    "NVIDIA": ["NVIDIA", "GeForce", "RTX", "CUDA", "DLSS", "DLSS-G", "Streamline", "NGX", "Reflex", "NVAPI", "Nsight", "Profile Inspector"],
+    "Intel": ["Intel", "Arc", "XeSS", "XeFG", "XeLL", "iGPU"],
+    "Windows-only": ["Windows", "PowerShell", ".ps1", ".cmd", ".bat", "Defender", "installer", "launcher GUI"],
+    "not useful to us": ["localisation", "localization", "locale", "docs", "CI", "README", "Discord"]
+  }
+}

@@ -1,0 +1,116 @@
+#!/bin/bash
+# gta6: numbered menu that starts larp, the GTA 6 translation layer (1 plus14, the main build; 2 plus13).
+# plus12 is out of the menu since 2026-12-11 (package ~/Games/larp/plus12-build kept).
+# Lettered tests a (mythical-larp) and b (nativ64) were deleted 2026-12-11 at the player's request (forks and builds removed).
+# Installed as ~/.local/bin/gta6 (a symlink to this file).
+#   gta6        show the menu
+#   gta6 2      start entry 2 straight away
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+cd "$P" || exit 1
+
+G=~/Games/larp
+DUMP="${GTA6_DUMP:-$HOME/Games/gta6-dump/game_scarlett_master.exe}"   # set GTA6_DUMP to your own dump
+names=(
+  "larp plus14 (main)            plus13 + 27 picks: FG pacer, geometry in VRAM, no double shader compiles, NaN guards, fast build"
+  "larp plus13                   plus12 + #4633 face shader fix + #5248 Anti-Lag 2 (F10 antilag2), OptiScaler upscaling"
+)
+pick=$1
+if [ -z "$pick" ]; then
+  echo
+  echo "  GTA 6 translation"
+  echo
+  for i in "${!names[@]}"; do printf "  %d) %s\n" $((i + 1)) "${names[$i]}"; done
+  echo "  q) quit"
+  echo
+  read -rp "  Pick a number: " pick
+fi
+[[ $pick == q || -z $pick ]] && exit 0
+if ! [[ $pick =~ ^[0-9]+$ ]] || (( pick < 1 || pick > ${#names[@]} )); then
+  echo "No entry $pick. Pick 1-${#names[@]}."; exit 1
+else label="${names[$((pick - 1))]}"
+fi
+if pgrep -af "game_scarlett_master|larp\.exe" | grep -qvE "(zsh|bash|sh|fish) -c"; then
+  echo "A GTA 6 layer is already running. Close it first."; exit 1
+fi
+echo "Starting: ${label%%  *}"
+# PC performance while larp runs, all undone when it exits (PERF=0 gta6 N skips it):
+#   game-performance: power profile "performance" (CPU governor/EPP) + no sleep/screensaver (CachyOS)
+#   gamemoderun:      GPU clocks forced high (/etc/gamemode.ini), governor performance (~/.config/gamemode.ini)
+#   MESA_SHADER_CACHE_MAX_SIZE: Mesa's shader cache was full at its 1 GB default (stutter); 16 GB
+# Frame pacing (vsync on, VRR off: it flickered): the ViewSonic (DP-2) must be at 120 Hz while larp runs, so frames
+# land on whole refreshes: a 40 fps cap = 3 refreshes per frame, frame generation 2x from a 30 cap = 60 fps = 2.
+# (Frame generation 2x from the 40 cap = 80 fps, which does not divide 120: uneven; F10 frame generation off for 40.)
+# Since 2026-12-08 the desktop stays at 120 Hz (the player: the mode switch blacked the screen out at start and quit), so
+# nothing switches; only if it is at another rate is it set to 120 and put back after. HZ=0 gta6 N never touches it.
+# FPS=<n> sets the larp cap for one launch (wins over linux.env's LARP_FRAME_RATE).
+MON=DP-2
+rate_of() { kscreen-doctor -j 2>/dev/null | python3 -c "import json,sys; o=[o for o in json.load(sys.stdin)['outputs'] if o['name']=='$MON']; m=[x for x in o[0]['modes'] if x['id']==o[0]['currentModeId']] if o else []; print(round(m[0]['refreshRate']) if m else '')"; }
+mode_of() { kscreen-doctor -j 2>/dev/null | python3 -c "import json,sys; o=[o for o in json.load(sys.stdin)['outputs'] if o['name']=='$MON']; print(o[0]['currentModeId'] if o else '')"; }
+# Key-cap labels (F, Space, ...): larp asks Wine for "Segoe UI" bold; Proton's prefix replaces that face with Times New
+# Roman (user.reg [Software\Wine\Fonts\Replacements]), so the labels came out serif. Before each start (Proton may
+# write its defaults back when it updates the prefix) the replacement is set to KEYCAP_FONT, default Montserrat
+# (ttf-montserrat, bold): a free wide geometric face near the title's GTA Art Deco (that one sits in Scaleform libraries
+# inside the encrypted .rpf archives). Bebas Neue was tried: too narrow. Its files are copied into the prefix's Fonts so
+# Wine has them. KEYCAP_FONT=Arial for plain.
+# Safe: nothing of larp is running here (checked above).
+KEYCAP_FONT="${KEYCAP_FONT:-Montserrat}"
+fix_keycap_font() { local pfx="${WINEPREFIX:-$HOME/.local/share/larp/pfx}" file
+  [ -f "$pfx/user.reg" ] || return 0
+  fc-list -f '%{file}\n' "$KEYCAP_FONT" 2>/dev/null | sort -u | while read -r file; do   # every weight: Wine picks bold
+    [ -e "$pfx/drive_c/windows/Fonts/$(basename "$file")" ] || cp "$file" "$pfx/drive_c/windows/Fonts/"; done
+  grep -q "^\"Segoe UI[^\"]*\"=\"$KEYCAP_FONT\"" "$pfx/user.reg" && return 0
+  sed -i "s/^\(\"Segoe UI[^\"]*\"\)=\"[^\"]*\"/\1=\"$KEYCAP_FONT\"/" "$pfx/user.reg" && echo "Key-cap font: $KEYCAP_FONT"; }
+# Undone when gta6 exits (EXIT trap set in run): the screen's mode, whisper-server.
+restore() { [ -n "${old:-}" ] && kscreen-doctor "output.$MON.mode.$old" >/dev/null 2>&1
+  [ -n "${paused:-}" ] && systemctl --user start whisper-server.service; }
+# run DIR: a larp package (DIR/linux/run.sh). RUNCMD=(...) set: run that command in DIR instead (lettered tests).
+run() { if [ -n "${RUNCMD+x}" ]; then cd "$1" || { echo "Not there: $1"; exit 1; }
+  else [ -x "$1/linux/run.sh" ] || { echo "Not there: $1 (rebuild with its script in scripts/)"; exit 1; }
+  fix_keycap_font
+  cd "$1/linux" || exit 1; fi
+  [ -n "${FPS:-}" ] && export LARP_FRAME_RATE="$FPS"
+  local wrap=()
+  if [ "${PERF:-1}" != 0 ]; then
+    export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-16G}"
+    wrap=(game-performance gamemoderun)
+    echo "Performance mode: CPU profile performance, GPU clocks high, Mesa shader cache 16 GB"
+  fi
+  # Card memory: the title fills ~11 GB of the 16; with the desktop's ~2 GB, whisper-server's 1.9 GB (phone dictation
+  # model) left no room, so a frame reset (F10 TAA/upscaler change) put the new render targets in system RAM: 13 fps
+  # until a restart (2026-12-08). It is stopped while the game runs and started again after (WHISPER=1 keeps it).
+  paused=""   # global, like old: the EXIT trap reads both
+  if [ "${WHISPER:-0}" != 1 ] && systemctl --user -q is-active whisper-server.service; then
+    systemctl --user stop whisper-server.service && paused=1 && echo "whisper-server stopped while playing (1.9 GB of card memory; back after)"
+  fi
+  old=""   # global: the EXIT trap reads it after run() returns
+  trap 'restore' EXIT
+  trap 'exit 130' INT TERM
+  if [ "${HZ:-120}" != 0 ]; then
+    old="$(mode_of)"
+    if [ -n "$old" ] && [ "$(rate_of)" = "${HZ:-120}" ]; then
+      old=""; echo "Screen $MON: already ${HZ:-120} Hz"
+    elif [ -n "$old" ] && kscreen-doctor "output.$MON.mode.2560x1440@${HZ:-120}" >/dev/null 2>&1; then
+      echo "Screen $MON: ${HZ:-120} Hz while playing (back to mode $old after)"
+    else old=""; fi
+  fi
+  echo "Frame cap: ${LARP_FRAME_RATE:-set in game (F10)}"
+  if [ -n "${RUNCMD+x}" ]; then "${wrap[@]}" "${RUNCMD[@]}"; else "${wrap[@]}" ./run.sh "$DUMP" --console series-x; fi
+}
+case $pick in   # since 2026-12-08 evening: only these two (the player cleared the rest); 30 cap with frame generation 2x (40 tried, back to 30)
+  1) export LARP_MIP_BIAS="${LARP_MIP_BIAS:-auto-soft}"   # PR #2018, FSR's formula: log2(render/display)
+     # OptiScaler 0.9.5 (2026-12-10) in plus13's bin as dxgi.dll (copied from plus12's, which still has them) (files: bin/optiscaler-files/list.txt); Insert opens its
+     # menu. Wine must take the native dxgi.dll first. OPTI=0 gta6 1 starts without it.
+     # 2026-12-10: OptiScaler for upscaling only (its frame generation, XeFG and FSR-FG, flickered badly: FrameGen off in
+     # OptiScaler.ini); larp's own FSR frame generation stays. OPTI=0 does not stop it: Proton's dxgi=n loads bin/dxgi.dll
+     # anyway; to remove it move the files in bin/optiscaler-files/list.txt out of bin.
+     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus14-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
+     run $G/plus14-build/Larp ;;   # plus14 = plus13 + 27 picks (2026-12-11, research/2026-12-11-plus14.md). LARP_FG_MIDFRAME=0 = old FG pacing, LARP_DENORMALS=keep = no denormal flush. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
+  2) export LARP_MIP_BIAS="${LARP_MIP_BIAS:-auto-soft}"   # PR #2018, FSR's formula: log2(render/display)
+     # OptiScaler 0.9.5 (2026-12-10) in plus13's bin as dxgi.dll (copied from plus12's, which still has them) (files: bin/optiscaler-files/list.txt); Insert opens its
+     # menu. Wine must take the native dxgi.dll first. OPTI=0 gta6 2 starts without it.
+     # 2026-12-10: OptiScaler for upscaling only (its frame generation, XeFG and FSR-FG, flickered badly: FrameGen off in
+     # OptiScaler.ini); larp's own FSR frame generation stays. OPTI=0 does not stop it: Proton's dxgi=n loads bin/dxgi.dll
+     # anyway; to remove it move the files in bin/optiscaler-files/list.txt out of bin.
+     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus13-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
+     run $G/plus13-build/Larp ;;   # plus13 (gta6 1 until 2026-12-11) = plus12 + #4633 #5248. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
+esac

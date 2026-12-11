@@ -19,3 +19,4 @@ linux.env
 .direnv/
 devenv.local.nix
 devenv.local.yaml
+plus/build-cache/

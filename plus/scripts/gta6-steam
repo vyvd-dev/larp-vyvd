@@ -1,0 +1,10 @@
+#!/bin/bash
+# Steam's entry point for larp (a non-Steam shortcut "GTA 6 (larp)" points here). Usage: gta6-steam [menu number]
+# Runs gta6 non-interactively (default entry 1, the newest build) with everything gta6 does
+# (performance mode, 120 Hz, frame cap). Steam's overlay preload is dropped: larp runs its own Proton via umu.
+# Output goes to ~/.local/share/larp/gta6-steam.log (Steam shows no terminal).
+unset LD_PRELOAD
+LOG="$HOME/.local/share/larp/gta6-steam.log"
+mkdir -p "$(dirname "$LOG")"
+{ echo "=== $(date -Is) gta6-steam ${1:-1}"; } >> "$LOG"
+exec "$HOME/.local/bin/gta6" "${1:-1}" >> "$LOG" 2>&1
