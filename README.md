@@ -1,4 +1,7 @@
-# larp plus14: an AMD + Linux build of larp
+# larp for AMD + Linux
+
+**Current build: plus14** (tag `amd-plus14`). The `amd-linux` branch always holds the newest build; each build gets
+a tag (`amd-plus14`, `amd-plus15`, ...), so older ones stay one checkout away.
 
 This is a fork of [larpcity/larp](https://github.com/larpcity/larp), the Xbox Series to PC translation layer. It is
 tuned for an AMD Radeon card on Linux, running under Proton.
@@ -35,7 +38,7 @@ The upstream README is kept as [`README.upstream.md`](README.upstream.md).
 ## What plus14 adds to v1.2.4-linux
 
 The full list with reasons is in [`plus/research/`](plus/research/); the newest is
-[`2026-12-11-plus14.md`](plus/research/2026-12-11-plus14.md). Run `git log v1.2.4-linux..plus14-fork` for every commit.
+[`2026-12-11-plus14.md`](plus/research/2026-12-11-plus14.md). Run `git log v1.2.4-linux..amd-plus14` for every commit.
 Each commit keeps its original author.
 
 | Area | Main picks |
@@ -55,7 +58,8 @@ SDK is in `~/.cache/cargo-xwin`), `bubblewrap`, Microsoft's Linux `dxc` v1.10.26
 (from the DirectXShaderCompiler releases on GitHub), and upstream's `v1.2.4-linux` release package, extracted. The build
 lays the new `larp.exe` and scripts over it. `plus/build-cache/` is ignored by git; the sandbox keeps crates there.
 
-1. Clone this repo to `~/Games/larp/src-plus6` and check out `plus14-fork`. The scripts expect that path; change
+1. Clone this repo to `~/Games/larp/src-plus6` and run `git checkout -b plus14 amd-plus14` (the build script checks out
+   the branch named after the build). The scripts expect that path; change
    `SRC=` in `plus/scripts/larp-plus14-build.sh` to use another.
 2. Extract upstream's `v1.2.4-linux` release to `~/Games/larp/v1.2.4-linux/extracted/Larp`.
 3. Run `plus/scripts/larp-plus14-build.sh`. It runs `larp-build.sh` with `FAST=1` (fat LTO: a full build
@@ -112,5 +116,5 @@ are in `plus/research/`, and [`plus/CHANGELOG.md`](plus/CHANGELOG.md) logs every
 ## Credits and licence
 
 larp is by larpcity and its contributors; it is GPL-3.0 ([`LICENSE`](LICENSE)), and so is this fork. Every
-picked commit keeps its author, so `git shortlog -sn v1.2.4-linux..plus14-fork` lists the people whose
+picked commit keeps its author, so `git shortlog -sn v1.2.4-linux..amd-plus14` lists the people whose
 pull requests are in this build. The integration, scripts and notes in `plus/` were put together with Claude Code.
