@@ -3021,6 +3021,13 @@ fn shown_meter_tells_uneven_pacing_from_even() {
     assert_eq!(percentile(&mut v, 1.0), 5.0);
 }
 
+/// Safety fallback deadline for midframe-paced `Kept(N)` once `Gen(N)` completes
+/// on the GPU at `since + took` (`took >= step / 2`). A CPU stall before the 50% mark
+/// must not leave the GPU idle past `Gen_completed + step` (#5668).
+fn midframe_safety_deadline(since: Instant, took: Duration, step: Duration) -> Instant {
+    since + took + step
+}
+
 /// The thread that shows the pictures that wait, each at its time.
 fn pacer() {
     crate::host::frame_thread();
@@ -3067,7 +3074,7 @@ fn pacer() {
                         // Deep GPU queue (GPU-bound): keep midframe injection armed so
                         // `graphics_submitted` inserts `Kept` at the 50% GPU-work mark;
                         // push timer deadline out as a pause/stall safety net only.
-                        let safety = since + p.interval.mul_f32(1.5);
+                        let safety = midframe_safety_deadline(since, took, step);
                         for (at, _) in p.waiting.iter_mut() {
                             *at = safety;
                         }
