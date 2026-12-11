@@ -1,4 +1,4 @@
-# larp for AMD + Linux
+# larp-vyvd: larp for AMD + Linux
 
 **Current build: plus14** (tag `amd-plus14`). The `amd-linux` branch always holds the newest build; each build gets
 a tag (`amd-plus14`, `amd-plus15`, ...), so older ones stay one checkout away.
