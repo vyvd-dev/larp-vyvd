@@ -353,10 +353,85 @@ fn current_thread() -> *mut c_void {
 }
 
 /// Binds the calling thread, one that runs title code, where the title's
-/// threads run (the module's text). Called first by such a thread.
+/// threads run (the module's text), and gives it the console's floating
+/// point mode ([`console_float_mode`]). Called first by such a thread.
 pub fn title_thread() {
+    console_float_mode();
     bind(current_thread(), Side::Title);
 }
+
+/// MXCSR's flush-to-zero (results) and denormals-are-zero (inputs) bits.
+const FTZ_DAZ: u32 = 0x8000 | 0x0040;
+
+/// Whether title threads get [`FTZ_DAZ`]: on unless `LARP_DENORMALS=keep`.
+fn flush_denormals() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let keep = std::env::var("LARP_DENORMALS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("keep"));
+        tracing::info!(
+            flush = !keep,
+            "title threads: denormal floats flushed to zero as on the console (LARP_DENORMALS=keep turns it off)"
+        );
+        !keep
+    })
+}
+
+/// Sets flush-to-zero and denormals-are-zero on the calling thread, as the
+/// console runs title code. Avoids 10-100x x86 denormal microcode assists
+/// in audio filters/reverb tails, physics, and animation.
+pub fn console_float_mode() {
+    if !flush_denormals() {
+        return;
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        let mut csr = 0u32;
+        // SAFETY: reads and writes this thread's SSE control word; only FTZ/DAZ bits change.
+        unsafe {
+            std::arch::asm!("stmxcsr [{}]", in(reg) &raw mut csr, options(nostack));
+            csr |= FTZ_DAZ;
+            std::arch::asm!("ldmxcsr [{}]", in(reg) &raw const csr, options(nostack));
+        }
+    }
+}
+
+/// Sets flush-to-zero and denormals-are-zero on a suspended thread's
+/// floating-point context (`SetThreadContext`) before it resumes, keeping
+/// the original Win32 start routine intact.
+#[cfg(target_arch = "x86_64")]
+fn set_thread_float_mode(thread: *mut c_void) {
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        CONTEXT, CONTEXT_FLOATING_POINT_AMD64, GetThreadContext, SetThreadContext,
+    };
+
+    #[repr(C, align(16))]
+    struct AlignedContext(CONTEXT);
+
+    // SAFETY: `CONTEXT` is plain data; 16-byte alignment is required by `GetThreadContext`.
+    let mut ctx = AlignedContext(unsafe { std::mem::zeroed() });
+    ctx.0.ContextFlags = CONTEXT_FLOATING_POINT_AMD64;
+    // SAFETY: `thread` is a suspended thread handle and `ctx` is 16-byte aligned.
+    if unsafe { GetThreadContext(thread, &raw mut ctx.0) } == 0 {
+        tracing::debug!(
+            error = %std::io::Error::last_os_error(),
+            "thread float mode: GetThreadContext failed"
+        );
+        return;
+    }
+    ctx.0.MxCsr |= FTZ_DAZ;
+    // SAFETY: `FltSave` is the active union member when `CONTEXT_FLOATING_POINT_AMD64` is set.
+    unsafe { ctx.0.Anonymous.FltSave.MxCsr |= FTZ_DAZ };
+    // SAFETY: `ctx` came from `GetThreadContext` and remains 16-byte aligned.
+    if unsafe { SetThreadContext(thread, &raw const ctx.0) } == 0 {
+        tracing::debug!(
+            error = %std::io::Error::last_os_error(),
+            "thread float mode: SetThreadContext failed"
+        );
+    }
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn set_thread_float_mode(_thread: *mut c_void) {}
 
 /// [`title_thread`] for a thread of the layer's that does a frame's work
 /// (`larp_gpu::on_frame_thread`).
@@ -398,14 +473,21 @@ pub extern "system" fn CreateThread(
     id: *mut u32,
 ) -> *mut c_void {
     let create = host!("kernel32.dll", "CreateThread": extern "system" fn(*const c_void, usize, *const c_void, *mut c_void, u32, *mut u32) -> *mut c_void);
-    if bound_to().is_none() {
+    let need_bind = bound_to().is_some();
+    let need_float = !start.is_null() && flush_denormals();
+    if !need_bind && !need_float {
         return create(attributes, stack, start, parameter, flags, id);
     }
     let thread = create(attributes, stack, start, parameter, flags | CREATE_SUSPENDED, id);
     if thread.is_null() {
         return thread;
     }
-    bind(thread, Side::Title);
+    if need_bind {
+        bind(thread, Side::Title);
+    }
+    if need_float {
+        set_thread_float_mode(thread);
+    }
     if flags & CREATE_SUSPENDED == 0 {
         host!("kernel32.dll", "ResumeThread": extern "system" fn(*mut c_void) -> u32)(thread);
     }
