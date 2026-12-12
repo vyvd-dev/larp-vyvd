@@ -8,7 +8,7 @@
 # main has no linux/ folder: the scripts come from the newest Linux release (REL below).
 # Other sources: SRC=<checkout> OUT=<package folder> PULL=0 LABEL=<name> (the FG-fix build: scripts/larp-fgfix-build.sh).
 # FAST=1 (2026-12-11, from skuza-oss/vodka's release build): fat LTO, one codegen unit, -C target-cpu=x86-64-v3
-# (AVX2: the test PC's Ryzen 7 5800X has it; an exe built so will not start on a CPU without AVX2). Slower build.
+# (AVX2: the PC's Ryzen 7 5800X has it; an exe built so will not start on a CPU without AVX2). Slower build.
 # Log: ~/Games/larp/git-build/build.log. Run: (or git-build/Larp/linux/run.sh).
 set -o pipefail
 P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -33,6 +33,9 @@ SR="$(find "$S/target" -maxdepth 4 -type d -name shader-replace | head -1)"
 # fresh package each build: reflink copy of the release, then this build's exe and shaders
 rm -rf "$OUT/Larp.new"; cp -a --reflink=auto "$REL" "$OUT/Larp.new"
 cp "$W/larp.exe" "$OUT/Larp.new/bin/larp.exe"
+# Debug symbols of this exe, kept beside the package (not in it) so a crash address in crashes.log can be named:
+#   llvm-symbolizer --obj=$OUT/Larp/bin/larp.exe 0x140XXXXXX  (pdb found via $OUT/larp.pdb copy next to the exe)
+cp "$W/larp.pdb" "$OUT/larp.pdb" 2>/dev/null || echo "no larp.pdb at $W"
 rm -rf "$OUT/Larp.new/bin/shader-replace"; cp -a "$SR" "$OUT/Larp.new/bin/shader-replace"
 { git -C "$S" log -1 --format="larp ${LABEL:-main} %H (%cI)"; echo "built $(date -u -Iseconds)"; } > "$OUT/Larp.new/BUILD.txt"
 rm -rf "$OUT/Larp"; mv "$OUT/Larp.new" "$OUT/Larp"

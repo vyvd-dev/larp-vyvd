@@ -1,6 +1,6 @@
 #!/bin/bash
-# gta6: numbered menu that starts larp, the GTA 6 translation layer (1 plus14, the main build; 2 plus13).
-# plus12 is out of the menu since 2026-12-11 (package ~/Games/larp/plus12-build kept).
+# gta6: numbered menu that starts larp, the GTA 6 translation layer (1 plus15, the main build; 2 plus14).
+# plus13 is out of the menu since 2026-12-12, plus12 since 2026-12-11 (packages in ~/Games/larp kept).
 # Lettered tests a (mythical-larp) and b (nativ64) were deleted 2026-12-11 at the player's request (forks and builds removed).
 # Installed as ~/.local/bin/gta6 (a symlink to this file).
 #   gta6        show the menu
@@ -11,8 +11,8 @@ cd "$P" || exit 1
 G=~/Games/larp
 DUMP="${GTA6_DUMP:-$HOME/Games/gta6-dump/game_scarlett_master.exe}"   # set GTA6_DUMP to your own dump
 names=(
-  "larp plus14 (main)            plus13 + 27 picks: FG pacer, geometry in VRAM, no double shader compiles, NaN guards, fast build"
-  "larp plus13                   plus12 + #4633 face shader fix + #5248 Anti-Lag 2 (F10 antilag2), OptiScaler upscaling"
+  "larp plus15 (main)            plus14 + pacer panic fix + 16 PRs: RT copy barriers on Wine, sun-shadow squares, crash fixes"
+  "larp plus14                   plus13 + 27 picks: FG pacer, geometry in VRAM, no double shader compiles, NaN guards, fast build"
 )
 pick=$1
 if [ -z "$pick" ]; then
@@ -32,7 +32,7 @@ fi
 # 4K screenshot while it runs: gamescopectl screenshot ~/Pictures/Screenshots/portwatch-4k.png
 if [[ $pick == t ]]; then
   pgrep -x larp.exe >/dev/null && { echo "A GTA 6 layer is already running. Close it first."; exit 1; }
-  echo "Starting: PortWatch test (plus14, 4K output, FSR Quality, frame generation off, RT on)"
+  echo "Starting: PortWatch test (plus15, 4K output, FSR Quality, frame generation off, RT on)"
   exec gamescope -w 3840 -h 2160 -W 2560 -H 1440 -r 120 -f -- env -u WAYLAND_DISPLAY PROTON_ENABLE_WAYLAND=0 \
     LARP_RESOLUTION=3840x2160 LARP_UPSCALER=fsr LARP_UPSCALER_SCALE=quality LARP_FRAME_GENERATION=off "$0" 1
 fi
@@ -114,14 +114,14 @@ case $pick in   # since 2026-12-08 evening: only these two (the player cleared t
      # 2026-12-10: OptiScaler for upscaling only (its frame generation, XeFG and FSR-FG, flickered badly: FrameGen off in
      # OptiScaler.ini); larp's own FSR frame generation stays. OPTI=0 does not stop it: Proton's dxgi=n loads bin/dxgi.dll
      # anyway; to remove it move the files in bin/optiscaler-files/list.txt out of bin.
-     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus14-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
-     run $G/plus14-build/Larp ;;   # plus14 = plus13 + 27 picks (2026-12-11, research/2026-12-11-plus14.md). LARP_FG_MIDFRAME=0 = old FG pacing, LARP_DENORMALS=keep = no denormal flush. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
+     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus15-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
+     run $G/plus15-build/Larp ;;   # plus15 = plus14 + ef8acdaf + 16 PRs (2026-12-12, research/2026-12-12-plus15.md); plus14 = plus13 + 27 picks (research/2026-12-11-plus14.md). LARP_FG_MIDFRAME=0 = old FG pacing, LARP_DENORMALS=keep = no denormal flush. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
   2) export LARP_MIP_BIAS="${LARP_MIP_BIAS:-auto-soft}"   # PR #2018, FSR's formula: log2(render/display)
      # OptiScaler 0.9.5 (2026-12-10) in plus13's bin as dxgi.dll (copied from plus12's, which still has them) (files: bin/optiscaler-files/list.txt); Insert opens its
      # menu. Wine must take the native dxgi.dll first. OPTI=0 gta6 2 starts without it.
      # 2026-12-10: OptiScaler for upscaling only (its frame generation, XeFG and FSR-FG, flickered badly: FrameGen off in
      # OptiScaler.ini); larp's own FSR frame generation stays. OPTI=0 does not stop it: Proton's dxgi=n loads bin/dxgi.dll
      # anyway; to remove it move the files in bin/optiscaler-files/list.txt out of bin.
-     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus13-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
-     run $G/plus13-build/Larp ;;   # plus13 (gta6 1 until 2026-12-11) = plus12 + #4633 #5248. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
+     if [ "${OPTI:-1}" != 0 ]; then sed -i '/^\[FrameGen\]/,/^\[/{s/^Enabled *=.*/Enabled=false\r/;s/^FGInput *=.*/FGInput=nofg\r/;s/^FGOutput *=.*/FGOutput=nofg\r/}' "$G/plus14-build/Larp/bin/OptiScaler.ini" 2>/dev/null; export WINEDLLOVERRIDES="dxgi=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"; echo "OptiScaler: on (Insert = its menu; OPTI=0 turns it off)"; fi
+     run $G/plus14-build/Larp ;;   # plus14 (gta6 1 2026-12-11..12) = plus13 + 27 picks (2026-12-11, research/2026-12-11-plus14.md). LARP_FG_MIDFRAME=0 = old FG pacing, LARP_DENORMALS=keep = no denormal flush. No cap from here: set it in game (F10, Frame-rate cap; FPS=<n> still forces one)   # kept mips: no fixed cap since plus12 (#2784), card budget only; LARP_KEPT_MIPS_MB=512 for the old cap
 esac

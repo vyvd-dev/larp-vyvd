@@ -1,12 +1,12 @@
 # larp-vyvd: larp for AMD + Linux
 
-**Current build: plus14** (tag `amd-plus14`). The `amd-linux` branch always holds the newest build; each build gets
+**Current build: plus15** (tag `amd-plus15`). The `amd-linux` branch always holds the newest build; each build gets
 a tag (`amd-plus14`, `amd-plus15`, ...), so older ones stay one checkout away.
 
 This is a fork of [larpcity/larp](https://github.com/larpcity/larp), the Xbox Series to PC translation layer. It is
 tuned for an AMD Radeon card on Linux, running under Proton.
 
-It is upstream's `v1.2.4-linux` release with about 150 commits from merged and open pull requests added by hand,
+It is upstream's `v1.2.4-linux` release with about 170 commits from merged and open pull requests added by hand,
 plus a few local fixes. Everything used to build, run and choose those commits is in [`plus/`](plus/): the build
 scripts, the launcher menu, the settings, the vkd3d-proton patches, the research notes and the PR database.
 
@@ -19,8 +19,10 @@ The upstream README is kept as [`README.upstream.md`](README.upstream.md).
 
 - **About 40 fps average before frame generation** with plus14 and FSR 4 upscaling, a big step up from plus13.
 - Frame generation (2x) works on top of that, with the new pacer for a single graphics queue.
-- Tests on the real card: game 65/0, pipeline 6/0, shader 109/0, hle 352/0, larp 72/0, gpu 507/1. The one gpu
-  failure is a known test that needs a host device; it also fails upstream.
+- plus15 (2026-12-12) is plus14 plus a frame-pacer crash fix and 16 more pull requests (below). Tested, not yet
+  played at length.
+- Tests on the real card (plus15): game 65/0, pipeline 6/0, shader 117/0, hle 353/0, larp 87/0, sun-shadow tiles 4/0,
+  gpu 526/1. The one gpu failure is a known test that needs a host device; it also fails upstream.
 
 ## Test PC specs
 
@@ -34,6 +36,17 @@ The upstream README is kept as [`README.upstream.md`](README.upstream.md).
 | Driver | Mesa 26.3.1 (RADV) |
 | Proton | GE-Proton11-17 (its vkd3d-proton and DXVK dxgi; Wine Wayland driver) |
 | Pad | DualSense over USB (adaptive triggers and haptics) |
+
+## What plus15 adds to plus14
+
+Notes: [`2026-12-12-plus15.md`](plus/research/2026-12-12-plus15.md). `git log amd-plus14..amd-plus15` lists them.
+
+| Area | Picks |
+|---|---|
+| Crash fixes | Frame-generation pacer no longer panics when a GPU stall (alt-tab) overruns its wait. DirectStorage read range checked before allocating (#5914). Deferred rectangle reads revalidate their piece (#6194). No double panic without stderr (#6110). Crash dumps keep their exception data (#6188) |
+| Image | Squares of sunlight from the sun shadow tile shader (#6164). Pooled render targets the title discards are cleared (#6026). 64-bit inline float constants read as doubles (#5918). No wave-wide widening around barriers in multi-wave groups (#5980) |
+| Ray tracing on Wine | Acceleration-structure copies get their own barrier stage, which vkd3d-proton needs (#5996). Shared BLAS slab buffers deduplicated (#6124) |
+| Queues and memory | Non-presenting queue waits stay blocked at present (#6031). Free descriptor runs found across the search start (#5930). Intermediate scratch chunk tier (#6050). Pipeline warm-skip fixes (#6120, #5924). 16-bit record-set trimming only where eligible (#6203) |
 
 ## What plus14 adds to v1.2.4-linux
 
@@ -58,14 +71,14 @@ SDK is in `~/.cache/cargo-xwin`), `bubblewrap`, Microsoft's Linux `dxc` v1.10.26
 (from the DirectXShaderCompiler releases on GitHub), and upstream's `v1.2.4-linux` release package, extracted. The build
 lays the new `larp.exe` and scripts over it. `plus/build-cache/` is ignored by git; the sandbox keeps crates there.
 
-1. Clone this repo to `~/Games/larp/src-plus6` and run `git checkout -b plus14 amd-plus14` (the build script checks out
+1. Clone this repo to `~/Games/larp/src-plus6` and run `git checkout -b plus15 amd-plus15` (the build script checks out
    the branch named after the build). The scripts expect that path; change
-   `SRC=` in `plus/scripts/larp-plus14-build.sh` to use another.
+   `SRC=` in `plus/scripts/larp-plus15-build.sh` to use another. (Earlier builds' scripts are in `plus/scripts/old/`.)
 2. Extract upstream's `v1.2.4-linux` release to `~/Games/larp/v1.2.4-linux/extracted/Larp`.
-3. Run `plus/scripts/larp-plus14-build.sh`. It runs `larp-build.sh` with `FAST=1` (fat LTO: a full build
-   takes a while on 8 cores). The package lands in `~/Games/larp/plus14-build/Larp`.
+3. Run `plus/scripts/larp-plus15-build.sh`. It runs `larp-build.sh` with `FAST=1` (fat LTO: a full build
+   takes a while on 8 cores). The package lands in `~/Games/larp/plus15-build/Larp`. It copies OptiScaler's files from an older package's `bin/` at the end; without one that last step fails and the package is still complete.
 4. Optional: rebuild vkd3d-proton with the two patches in [`plus/patches/vkd3d-proton/`](plus/patches/vkd3d-proton/)
-   using `plus/scripts/vkd3d-proton-patched-build.sh`. plus14 does not need them. They were for the plus13a test.
+   using `plus/scripts/vkd3d-proton-patched-build.sh`. plus15 does not need them. They were for the plus13a test.
 
 `FAST=1` builds for x86-64-v3, so the exe needs a CPU with AVX2. Leave it out for a build that runs on any x86-64 CPU.
 
@@ -116,5 +129,5 @@ are in `plus/research/`, and [`plus/CHANGELOG.md`](plus/CHANGELOG.md) logs every
 ## Credits and licence
 
 larp is by larpcity and its contributors; it is GPL-3.0 ([`LICENSE`](LICENSE)), and so is this fork. Every
-picked commit keeps its author, so `git shortlog -sn v1.2.4-linux..amd-plus14` lists the people whose
-pull requests are in this build. The integration, scripts and notes in `plus/` were put together with Claude Code.
+picked commit keeps its author, so `git shortlog -sn v1.2.4-linux..amd-plus15` lists the people whose
+pull requests are in this build. Authors' personal email addresses were replaced with `noreply@larp-vyvd.invalid`; names are kept, and each commit message links its pull request. The integration, scripts and notes in `plus/` were put together with Claude Code.

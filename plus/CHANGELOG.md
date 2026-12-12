@@ -3,6 +3,41 @@
 Every change to this project gets an entry here, newest first. Rules: ~/Projects/README.md.
 `SlaktarnVI/` and `furrVI-launcher/` are git repositories: their own history is in their git logs.
 
+## 2026-12-12 01:04 · plus14 frame-pacer panic fixed (ef8acdaf), gta6 1 rebuilt; builds keep larp.pdb; OptiScaler restore in the plus14 build script
+- Who: Claude
+- Why: the player: it crashed. crashes.log: larp-frame-pacer panicked twice on plus14 (overflow when subtracting durations: most - took with midframe armed, from our hand-port of #5629/#5668; matches the alt-tab fps collapse), plus an access violation at larp.exe+0x1cb4bf at 00:59 that cannot be symbolized (PDB overwritten). Fix: saturating_sub at both spots. Rebuilt at nice 19 (2m24s), PDB GUID matches exe, OptiScaler files copied back from plus13 (the build makes the package fresh). Tests not run; not played. Release amd-plus14 still has the bug.
+- Files: scripts/larp-build.sh scripts/larp-plus14-build.sh README.md; outside: src-plus6 plus14 ef8acdaf, ~/Games/larp/plus14-build
+
+## 2026-12-12 00:35 · Release amd-plus14 published on github.com/vyvd-dev/larp-vyvd; personal-data sweep of repo, history and package
+- Who: Claude
+- Why: the player: push a release and check all code and git for PII. Found and fixed: +1000 timezone on all 154 commit dates (rewritten to UTC, force-pushed), 7 Claude-Session links in commit messages (removed), home path 159x in larp.exe (RUSTFLAGS --remap-path-prefix=$HOME=/build) and 1x via env!(CARGO_MANIFEST_DIR) (cross-build.sh SRC_MOUNT=/tmp/larp-src), local timezone in BUILD.txt (date -u), name in run.sh comments. New scripts/larp-release-build.sh: own package in ~/Games/larp/release-build, upstream v1.2.4-linux files + exe + shaders + patched run.sh, no OptiScaler, no logs, refuses to zip if username or hostname appears anywhere (binaries included). Zip 134 MB, sha256 22dcfc65..., 293 files, check clean. Release exe built at nice 19 (an alt-tab fps dip during the first build was the build's CPU load). Not played: same code as plus14. Fork commits must be made with TZ=UTC.
+- Files: scripts/larp-build.sh scripts/cross-build.sh scripts/larp-release-build.sh scripts/larp-plus1*-build.sh; outside: fork amd-linux cc316fc2, tag amd-plus14 c9eaac4f, ~/Games/larp/release-build
+
+## 2026-12-11 22:58 · gta6 t: PortWatch Lab test setup (plus14 in gamescope, 4K output, FSR Quality, frame generation off)
+- Who: Claude
+- Why: the player: move the test settings to gta6 t. settings.ini restored to the normal 1440p/Ultra Quality/FG 2x (test copy kept as settings.ini.portwatch-4k); t passes LARP_RESOLUTION/UPSCALER/UPSCALER_SCALE/FRAME_GENERATION, which win over the file, and runs X11 inside gamescope. bash -n ok; not started.
+- Files: scripts/gta6 README.md; outside: ~/.local/share/larp/data/7952987A/settings.ini
+
+## 2026-12-11 22:52 · Fork renamed again: github.com/vyvd-dev/larp-vyvd; README title larp-vyvd
+- Who: Claude
+- Why: the player: name it larp-vyvd. gh repo rename, remote fork repointed, README title, tag amd-plus14 moved to 2b55db6a, pushed. Old URLs redirect.
+- Files: outside: src-plus6 remote fork, branch amd-linux
+
+## 2026-12-11 22:51 · Fork renamed: github.com/vyvd-dev/larp-amd-linux; branch amd-linux (default, newest build), tag amd-plus14 per build
+- Who: Claude
+- Why: the player: repo should not be named after one build (plus15 tomorrow). Repo renamed (GitHub redirects the old URL), branch plus14-fork renamed amd-linux and old one deleted on GitHub, tag amd-plus14 (plus14 name taken by the src-plus6 branch), README title and build steps updated. Commit 10bc0b8c. Each new build: commit on amd-linux, tag amd-plusN, push to remote fork.
+- Files: outside: src-plus6 branch amd-linux, tag amd-plus14, remote fork
+
+## 2026-12-11 21:44 · Fork published: github.com/vyvd-dev/larp-plus14 (public fork of larpcity/larp), branch plus14-fork pushed and made default
+- Who: Claude
+- Why: the player: send plus14 as a GitHub fork. github-cli installed; gh signed in with the player's fine-grained token (keyring; token also sits in this session's transcript). First push 403 until the token got Contents + Workflows write. src-plus6 remote 'fork' added. Description set.
+- Files: outside: src-plus6 remote fork, ~/Games/larp/fork-plus14
+
+## 2026-12-11 21:22 · Fork prepared for GitHub: branch plus14-fork in worktree ~/Games/larp/fork-plus14 (not pushed)
+- Who: Claude
+- Why: the player asked to prep plus14 as a GitHub fork with scripts, settings, data and specs plus a README. Top-level README.md written (specs, results, picks, build/run, settings, credits); upstream README kept as README.upstream.md; plus/ holds current and old build scripts, gta6 menu (dump path now GTA6_DUMP), linux.env, OptiScaler.ini, vkd3d patches, research, db, CHANGELOG. Copies scrubbed of name, home paths, machine names, dump name; scan clean. Left out: game dump, saves, old distro zips, media (art of unclear origin), build-cache (dxc). Commit 4e989ea7, author local.
+- Files: outside: src-plus6 branch plus14-fork, ~/Games/larp/fork-plus14
+
 ## 2026-12-11 21:15 · plus14 (gta6 1) played: about 40 fps before frame generation
 - Who: Claude
 - Why: the player: averaging 40 fps before framegen, massive improvement. README Next updated; milestone plus14-works cut (rule 3: the player says it works).
@@ -35,7 +70,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 
 ## 2026-12-10 21:05 · gta6 a started: prefix-ready marker written so mythical's launcher skips its hanging wineboot
 - Who: Claude
-- Why: the player: still no window. mythical's launch-linux.sh runs wineboot -u on every start until prefix/.larp-proton-runner exists; with a display attached it hung on an invisible rundll32 window (wine.inf install), with no display (my manual run) it finished in 9 s. Wrote the marker (GE-Proton11-17 path|version) for the prefix made at 20:59; stopping the stuck wine let the launcher go on: larp started 21:04 (85 replacement shaders). Seen in its log: GameMode cannot reach the session bus from inside its launcher (performance mode may not apply for gta6 a); the test PC's Bluetooth adapter is powered off.
+- Why: the player: still no window. mythical's launch-linux.sh runs wineboot -u on every start until prefix/.larp-proton-runner exists; with a display attached it hung on an invisible rundll32 window (wine.inf install), with no display (my manual run) it finished in 9 s. Wrote the marker (GE-Proton11-17 path|version) for the prefix made at 20:59; stopping the stuck wine let the launcher go on: larp started 21:04 (85 replacement shaders). Seen in its log: GameMode cannot reach the session bus from inside its launcher (performance mode may not apply for gta6 a); the PC's Bluetooth adapter is powered off.
 - Files: outside: ~/Games/larp/forks/mythical/prefix/.larp-proton-runner
 
 ## 2026-12-10 20:59 · gta6 a: Wine prefix setup hung on a hidden Wine Mono dialog; Mono/Gecko off
@@ -177,12 +212,12 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 - Who: Claude
 - What: scripts/larp-db-fetch.sh fills db/ (JSON Lines): 1,957 PRs (920 open, 457 merged), 15 forks (10 most-starred
   + 5 newest), 1,138 fork commits not on upstream main (CNF-KittyGasm capped at 250 of 585 by GitHub).
-  Filter: OpenJev Flash 9B Q8_0 (free Jev-style decision model, CC BY-NC) in ~/Games/OpenJev-Models,
+  Filter: OpenJev Flash 9B Q8_0 (free Jev-style decision model, CC BY-NC) in ~/OffDiskProjects/OpenJev-Models,
   llama.cpp Vulkan on 127.0.0.1:8192; scripts/larp-db-filter.sh -> db/verdicts.jsonl, word lists in db/words.json.
   Full run 2026-12-09: 3,035 items in 627 s (4.8 a second, 6 at once, short question, 1,500-character cap).
   PRs: 1,049 want, 16 maybe, 892 skip; fork commits: 857 want, 2 maybe, 279 skip. Gemma download deleted.
 - Why: the player: a database of PRs and forks, filtered by a free model for performance/AMD/shader/glitch changes
-- Files: db/ scripts/larp-db-fetch.sh scripts/larp-db-filter.sh scripts/larp-db-filter.py; outside: ~/Games/OpenJev-Models
+- Files: db/ scripts/larp-db-fetch.sh scripts/larp-db-filter.sh scripts/larp-db-filter.py; outside: ~/OffDiskProjects/OpenJev-Models
 
 ## 2026-12-09 01:03 · gta6 1 (plus9): frame-rate cap set in game (F10, incl. uncap); launcher, linux.env and run.sh stop forcing it
 - Who: Claude
@@ -209,7 +244,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 - Why: the player: do all 5 and merge into gta6 1
 - Files: scripts/larp-plus9-build.sh scripts/gta6 research/2026-12-09-plus9.md README.md; outside: src-plus6 branch plus9 (tag plus9-v1 = before), ~/Games/larp/plus9-build
 
-## 2026-12-09 00:16 · GitHub check note: corrected which of the 11 PRs apply to the test PC
+## 2026-12-09 00:16 · GitHub check note: corrected which of the 11 PRs apply to the PC
 - Who: Claude
 - Why: read the PR bodies; wave64 and Wine-only facts
 - Files: research/2026-12-08-github-check-evening.md
@@ -376,7 +411,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 
 ## 2026-12-08 02:33 · Crash (GPU page fault) and DualSense fixes: transfer queue off, haptics gain 0 dB, trigger rumble 'wall'
 - Who: Claude
-- Why: the player: crash, adaptive triggers need fixing, non-stop vibration. Crash 02:32: device removed 0x887A0005; kernel amdgpu gfxhub page fault GCVM_L2_PROTECTION_FAULT_STATUS 0x00501031 (TCP client, permission fault) in thread vkd3d_queue, same class as larp #1761. First suspect: LARP_RADV_TRANSFER_QUEUE (experimental, not spec compliant), commented out. Log also showed larp_gpu::regions ERRORs (title memory read inside a GPU-owned buffer) earlier. DualSense: larp routed PadHaptics to the pad's actuators at +8 dB default (haptics player on 'Speakers (DualSense Wireless Controller)'); set LARP_HAPTICS_GAIN_DB=0 and LARP_DS_TRIGGER_RUMBLE=wall. Crash log saved ~/Games/larp/test-logs/2026-12-08_fgfix_crash.log.
+- Why: the player: crash, adaptive triggers need fixing, non-stop vibration. Crash 02:32: device removed 0x887A0005; kernel amdgpu gfxhub page fault GCVM_L2_PROTECTION_FAULT_STATUS 0x00501031 (the PC client, permission fault) in thread vkd3d_queue, same class as larp #1761. First suspect: LARP_RADV_TRANSFER_QUEUE (experimental, not spec compliant), commented out. Log also showed larp_gpu::regions ERRORs (title memory read inside a GPU-owned buffer) earlier. DualSense: larp routed PadHaptics to the pad's actuators at +8 dB default (haptics player on 'Speakers (DualSense Wireless Controller)'); set LARP_HAPTICS_GAIN_DB=0 and LARP_DS_TRIGGER_RUMBLE=wall. Crash log saved ~/Games/larp/test-logs/2026-12-08_fgfix_crash.log.
 - Files: outside: ~/.config/larp/linux.env (backup .bak-2026-12-08-pre-crashfix)
 
 ## 2026-12-08 01:43 · Force vsync: VKD3D_SWAPCHAIN_PRESENT_MODE=FIFO in linux.env
@@ -387,7 +422,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 ## 2026-12-08 01:33 · DualSense not detected: cause is a pending reboot (kernel 7.3.6 installed 2026-11-30, 7.3.5 still running, its modules gone, hid_playstation can't load)
 - Who: Claude
 - Why: the player: Steam doesn't see the DualSense. Bluetooth link and input data were fine (btmon), HID device 0005:054C:0CE6 existed with no driver; modinfo hid_playstation fails because /lib/modules/7.3.5-2-cachyos is gone. Along the way: removed and re-paired the controller (trusted), restarted bluetooth.service. Fix: reboot. After it, disable Steam Input for the 'GTA 6 (larp)' shortcut so larp's native DualSense support reads the pad.
-- Files: outside: bluetooth pairing
+- Files: outside: bluetooth pairing, local notes
 
 ## 2026-12-08 01:10 · Steam shortcut and desktop shortcut for larp (gta6 4)
 - Who: Claude
@@ -407,11 +442,11 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 ## 2026-12-08 00:58 · VRR on DP-2 turned back off (flickered); larp keeps plain vsync (LARP_NO_TEARING=1)
 - Who: Claude
 - Why: the player saw VRR flicker in game. kscreen-doctor DP-2 vrrpolicy never. Note: a 40 fps cap on a 165 Hz screen with vsync can't land evenly (165/40 = 4.125); 120 Hz would divide evenly.
-- Files: outside: KDE output config, ~/.config/larp/linux.env (comment)
+- Files: outside: KDE output config, ~/.config/larp/linux.env (comment), local notes
 
 ## 2026-12-08 00:54 · New larp build with working FSR frame generation (gta6 4): v1.2.3-linux + upstream PR #2318
 - Who: Claude
-- Why: the player asked to build the StormicK fork's FG fix. Same fix is upstream PR #2318 (open): Linux FidelityFX SDK 2.4.0 registers FG as 4.0.1 and refuses larp's 4.0.2 request (error 6, the error seen on the test PC), plus HDR10 black-frame fix. Worktree ~/Games/larp/src-fgfix at tag v1.2.3-linux (same larp.exe source as the release) + 3 cherry-picked commits (8d0d0bf 5eb1231 dab12d0), clean. larp-build.sh now takes SRC/OUT/PULL/LABEL; new wrapper scripts/larp-fgfix-build.sh. Built 2m03s; dry run binds all modules. Not yet played.
+- Why: the player asked to build the StormicK fork's FG fix. Same fix is upstream PR #2318 (open): Linux FidelityFX SDK 2.4.0 registers FG as 4.0.1 and refuses larp's 4.0.2 request (error 6, the error seen on the PC), plus HDR10 black-frame fix. Worktree ~/Games/larp/src-fgfix at tag v1.2.3-linux (same larp.exe source as the release) + 3 cherry-picked commits (8d0d0bf 5eb1231 dab12d0), clean. larp-build.sh now takes SRC/OUT/PULL/LABEL; new wrapper scripts/larp-fgfix-build.sh. Built 2m03s; dry run binds all modules. Not yet played.
 - Files: scripts/larp-build.sh, scripts/larp-fgfix-build.sh (new), scripts/gta6, README.md; outside: ~/Games/larp/{src-fgfix,fgfix-build,fork-stormick}
 
 ## 2026-12-07 23:47 · Vertical sync for larp: LARP_NO_TEARING=1 and KDE VRR Automatic on DP-2
@@ -431,12 +466,12 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 
 ## 2026-12-07 22:47 · gta6 now launches larp in performance mode (CPU profile, GPU clocks high, 16 GB Mesa shader cache)
 - Who: Claude
-- Why: the player asked for all PC performance settings at max when gta6 starts. Research found the test PC on balanced/powersave (PR #1924: +10 fps on a 9070 XT from performance) and Mesa cache full at 1 GB. Wrapped run.sh in game-performance + gamemoderun. GPU section had to go in /etc/gamemode.ini (gamemode ignores [gpu] in user config); gamemoded restarted to load it. renice/ioprio left to ananicy-cpp. Checked with a dummy command: profile performance, governor performance, GPU high during; balanced/powersave/auto after. Not yet checked with the game itself (it was running).
+- Why: the player asked for all PC performance settings at max when gta6 starts. Research found the PC on balanced/powersave (PR #1924: +10 fps on a 9070 XT from performance) and Mesa cache full at 1 GB. Wrapped run.sh in game-performance + gamemoderun. GPU section had to go in /etc/gamemode.ini (gamemode ignores [gpu] in user config); gamemoded restarted to load it. renice/ioprio left to ananicy-cpp. Checked with a dummy command: profile performance, governor performance, GPU high during; balanced/powersave/auto after. Not yet checked with the game itself (it was running).
 - Files: scripts/gta6, README.md; outside: ~/.config/gamemode.ini (new), /etc/gamemode.ini (new, root)
 
 ## 2026-12-07 22:46 · Research: AMD/Linux/Proton tweaks and settings import/export for larp
 - Who: Claude
-- Why: the player asked for fanned-out online research. Five agents (larp docs, GitHub issues, community web, RADV/vkd3d/Proton, import/export). Findings ranked in research/2026-12-07-amd-linux-tweaks.md. Checked on the test PC: power profile balanced/governor powersave, Mesa cache 1.1 GB at 1 GB cap, ReBAR on, Mesa 26.3.1. Confirmed running build is v1.2.3-linux.1. Nothing applied yet. Unreadable links opened in Vivaldi.
+- Why: the player asked for fanned-out online research. Five agents (larp docs, GitHub issues, community web, RADV/vkd3d/Proton, import/export). Findings ranked in research/2026-12-07-amd-linux-tweaks.md. Checked on the PC: power profile balanced/governor powersave, Mesa cache 1.1 GB at 1 GB cap, ReBAR on, Mesa 26.3.1. Confirmed running build is v1.2.3-linux.1. Nothing applied yet. Unreadable links opened in Vivaldi.
 - Files: research/2026-12-07-amd-linux-tweaks.md (new)
 
 ## 2026-12-07 22:18 · Tested git main bcbd0f1 (diagnostics build): FSR 4 upscaling confirmed, FSR frame generation still broken, poor performance
@@ -449,7 +484,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 - Why: the player asked: update larp to latest, add a build of the latest commit, delete/remove all others (chose 'delete everything' over archive, overriding rule 6, ~29 GB freed). Repo moved gamingwithhomie/larp -> larpcity/larp. Release is a pre-release test build (FSR 4 on AMD via GE-Proton 11-16); installed beside v1.1.8 (kept as fallback). Config: LARP_FSR_PATH commented out (run.sh finds its own bin/fsr; backup linux.env.bak-v1.1.8), so v1.1.8 now runs without FSR. Git build: new scripts/larp-build.sh (cross-build sandbox, offline build, Microsoft Linux dxc v1.10.2611 in build-cache/dxc); main has no linux/ folder, so the package is the release package with the built larp.exe + shader-replace. cross-build.sh now takes absolute source paths. Deleted: SlaktarnVI (incl. never-pushed build.sh/CHANGELOG.md), victory-test, furrVI-launcher, furrvi-test, whiplash-amd/-test, razda4a-xen, razda-test, xmem, their scripts, sandbox-run.sh. gta6 menu now: 1 release, 2 git main, 3 v1.1.8. Checked: release larp.exe SHA-256 matches BUILD.txt; build 2m08s no warnings; both new packages pass run.sh --dry-run (all modules bound, FSR 4 upgrade enabled). Not yet played by hand.
 - Files: scripts/gta6, scripts/larp-build.sh (new), scripts/cross-build.sh, README.md, ~/Projects/.stignore; outside: ~/Games/larp/{v1.2.3-linux.1,git-main,git-build}, ~/.config/larp/linux.env, build-cache/dxc
 
-## 2026-12-07 00:08 · larp v1.1.8 (Linux/Proton) installed on the test PC at ~/Games/larp; FSR path set; frame generation found broken (upstream #173)
+## 2026-12-07 00:08 · larp v1.1.8 (Linux/Proton) installed on the PC at ~/Games/larp; FSR path set; frame generation found broken (upstream #173)
 - Who: Claude
 - Why: the player asked to install larp and pre-compile shaders. Shaders compile on first launch (release ships none); cache cleared once and rebuilt on request. Checked: RT on, FSR upscaler works, FSR/MVFG FG contexts made but presents stay ~40 fps, F9 confirms upstream bug
 - Files: README.md (table row, Next); outside project: ~/Games/larp, ~/.config/larp/linux.env
@@ -496,7 +531,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 - Who: Claude
 - What: the player's upload `whiplash-amd-source.zip` (sha256 fd915f09…8b15) → `whiplash-amd/`; zip kept in
   `whiplash-test/dl/`. New `scripts/whiplash-build.sh` (bwrap; crates fetched with NET=1, build offline).
-- Review (by reading; no virus scanner on the test PC, and the zip holds only source plus one data table):
+- Review (by reading; no virus scanner on the PC, and the zip holds only source plus one data table):
   - Dependencies: 89 crates, all crates.io, all common (no HTTP client crates, no git deps).
   - Build-time code: two `build.rs` only hash the crate's own source; a test fixture's only sets linker flags.
   - Network: the opposite of a risk: `victory-hle/src/modules/net.rs` stops the game reaching anything
@@ -514,7 +549,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
   Not played yet; unit tests not run (they are Windows tests).
 - Why: the player asked to check it for malware and build it.
 
-## 2026-11-30 20:30 · FurrVI MID tested on the test PC (RX 9070 XT, GE-Proton11-12, sandboxed)
+## 2026-11-30 20:30 · FurrVI MID tested on the PC (RX 9070 XT, GE-Proton11-12, sandboxed)
 - Who: Claude
 - What: `scripts/furrvi-mid-play.sh` runs furrVI-mid v1.0.3 (`furrvi-mid.exe`, SHA-256 pinned
   005F5C3B…B0D7) with Launch-FurrVI.ps1's switches and `-Trainer Off`; `--help`/`config`/`RAW=1` modes.
@@ -542,7 +577,7 @@ Every change to this project gets an entry here, newest first. Rules: ~/Projects
 - What: moved `~/Projects/Active/SlaktarnVI` → `SlaktarnVI/`, `~/claude/victory-test` → `victory-test/`,
   cloned `furrVIco/furrVI-launcher` → `furrVI-launcher/`. Added README, `scripts/`, `furrvi-test/`.
 - Fixed on the way: `SlaktarnVI/linux/game` and both prefixes' `G:` drive still pointed at
-  the dump path → repointed.
+  `~/LargeProjects/...` (renamed to `~/OffDiskProjects` earlier today) → repointed.
   `victory-test/sandbox.sh` and `dbg.sh` paths updated (quoted: the folder name has spaces).
 - Checked: `victory-test/sandbox.sh wine cmd /c ver` runs from the new place.
 - Why: the player: one project for all GTA 6 translation layers.

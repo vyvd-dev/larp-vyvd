@@ -3,7 +3,7 @@
 # The server stays up afterwards; stop it with: pkill -f 'llama-server.*OpenJev'
 set -e
 D="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-M=~/Games/OpenJev-Models/OpenJev-Flash-9B-Q8_0.gguf
+M=~/OffDiskProjects/OpenJev-Models/OpenJev-Flash-9B-Q8_0.gguf
 if ! curl -sf http://127.0.0.1:8192/health >/dev/null; then
   nohup ~/Applications/llama.cpp/build/bin/llama-server -m $M -ngl 999 -c 32768 -np 6 --host 127.0.0.1 --port 8192 \
     --alias openjev > ~/.cache/openjev-server.log 2>&1 &
